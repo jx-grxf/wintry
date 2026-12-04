@@ -13,6 +13,7 @@ final class OverlayManager {
     private var applied: WintrySettings?
     private var screenSignature = ""
     private var dockFrame: CGRect?
+    private var dockLayoutKey: String?
     private let windowTracker = WindowTracker()
     private var trackingWindows = false
     private var dockTimer: Timer?
@@ -125,35 +126,50 @@ final class OverlayManager {
             let rail = LightRail(start: SIMD2(4, Float(drop)), end: SIMD2(Float(f.width) - 4, Float(drop)), hang: SIMD2(0, -1))
             let level = settings.menuBarLights.placement == .aboveEverything ? Self.aboveEverything : .floating
             return OverlaySurface(frame: frame, screen: screen, level: level, fullScreen: settings.showInFullScreenApps,
-                                  scene: LightsScene(globalFrame: frame, rail: rail) { $0.settings.menuBarLights },
+                                  scene: LightsScene(globalFrame: frame, rail: { _ in rail }) { $0.settings.menuBarLights },
                                   capacity: 4_000)
         }
     }
 
+    /// The Dock window covers the whole band along the Dock's edge, so the
+    /// string can follow the Dock as it grows and shrinks without a rebuild.
     private func makeDockSurfaces(_ settings: WintrySettings) -> [OverlaySurface] {
         guard let dockFrame,
               let screen = NSScreen.screens.first(where: { $0.frame.contains(CGPoint(x: dockFrame.midX, y: dockFrame.midY)) })
         else { return [] }
-        let frame: CGRect
-        let rail: LightRail
-        let inset: CGFloat = 70
-        let outset: CGFloat = 40
-        switch DockLocator.edge(of: dockFrame, on: screen) {
-        case .bottom:
-            frame = CGRect(x: dockFrame.minX - 30, y: dockFrame.maxY - inset, width: dockFrame.width + 60, height: inset + outset)
-            rail = LightRail(start: SIMD2(30, Float(inset)), end: SIMD2(Float(frame.width) - 30, Float(inset)), hang: SIMD2(0, -1))
-        case .left:
-            frame = CGRect(x: dockFrame.maxX - inset, y: dockFrame.minY - 30, width: inset + outset, height: dockFrame.height + 60)
-            rail = LightRail(start: SIMD2(Float(inset), 30), end: SIMD2(Float(inset), Float(frame.height) - 30), hang: SIMD2(-1, 0))
-        case .right:
-            frame = CGRect(x: dockFrame.minX - outset, y: dockFrame.minY - 30, width: inset + outset, height: dockFrame.height + 60)
-            rail = LightRail(start: SIMD2(Float(outset), 30), end: SIMD2(Float(outset), Float(frame.height) - 30), hang: SIMD2(1, 0))
+        let edge = DockLocator.edge(of: dockFrame, on: screen)
+        let f = screen.frame
+        let band: CGFloat = 200
+        let frame: CGRect = switch edge {
+        case .bottom: CGRect(x: f.minX, y: f.minY, width: f.width, height: band)
+        case .left: CGRect(x: f.minX, y: f.minY, width: band, height: f.height)
+        case .right: CGRect(x: f.maxX - band, y: f.minY, width: band, height: f.height)
+        }
+        let origin = frame.origin
+        let railFor: (WorldSnapshot) -> LightRail? = { world in
+            guard let d = world.dockFrame else { return nil }
+            let r = d.offsetBy(dx: -origin.x, dy: -origin.y)
+            // The string runs just outside the Dock so the bulb tips rest on its
+            // edge instead of covering the icons.
+            let lift = Float(14 + world.settings.dockLights.bulbSize * 14)
+            switch edge {
+            case .bottom:
+                return LightRail(start: SIMD2(Float(r.minX) + 6, Float(r.maxY) + lift),
+                                 end: SIMD2(Float(r.maxX) - 6, Float(r.maxY) + lift), hang: SIMD2(0, -1))
+            case .left:
+                return LightRail(start: SIMD2(Float(r.maxX) + lift, Float(r.minY) + 6),
+                                 end: SIMD2(Float(r.maxX) + lift, Float(r.maxY) - 6), hang: SIMD2(-1, 0))
+            case .right:
+                return LightRail(start: SIMD2(Float(r.minX) - lift, Float(r.minY) + 6),
+                                 end: SIMD2(Float(r.minX) - lift, Float(r.maxY) - 6), hang: SIMD2(1, 0))
+            }
         }
         let level = settings.dockLights.placement == .aboveEverything
             ? Self.aboveEverything
             : NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) + 1)
+        dockLayoutKey = "\(screen.frame)|\(edge)"
         return [OverlaySurface(frame: frame, screen: screen, level: level, fullScreen: false,
-                               scene: LightsScene(globalFrame: frame, rail: rail) { $0.settings.dockLights },
+                               scene: LightsScene(globalFrame: frame, rail: railFor) { $0.settings.dockLights },
                                capacity: 3_000)]
     }
 
@@ -176,7 +192,7 @@ final class OverlayManager {
             return
         }
         refreshDock(force: true)
-        dockTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+        dockTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshDock(force: false) }
         }
     }
@@ -185,19 +201,17 @@ final class OverlayManager {
         guard let settings = applied else { return }
         let height = SharedState.shared.read().primaryScreenHeight
         let frame = DockLocator.dockFrame(primaryScreenHeight: height)
-        let changed: Bool
-        switch (frame, dockFrame) {
-        case let (new?, old?):
-            changed = abs(new.minX - old.minX) > 2 || abs(new.minY - old.minY) > 2
-                || abs(new.width - old.width) > 2 || abs(new.height - old.height) > 2
-        case (nil, nil):
-            changed = false
-        default:
-            changed = true
+        if frame != dockFrame {
+            dockFrame = frame
+            SharedState.shared.update { $0.dockFrame = frame }
+            if let surface = dock.first, surface.isIdle { surface.wake() }
         }
-        guard force || changed else { return }
-        dockFrame = frame
-        SharedState.shared.update { $0.dockFrame = frame }
+        let key = frame.flatMap { d in
+            NSScreen.screens.first { $0.frame.contains(CGPoint(x: d.midX, y: d.midY)) }
+                .map { "\($0.frame)|\(DockLocator.edge(of: d, on: $0))" }
+        }
+        guard force || key != dockLayoutKey else { return }
+        dockLayoutKey = key
         rebuild(&dock, enabled: settings.dockLights.enabled && frame != nil) { makeDockSurfaces(settings) }
     }
 

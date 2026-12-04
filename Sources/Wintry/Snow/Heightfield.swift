@@ -54,7 +54,7 @@ struct Heightfield {
         guard i >= 0, i < heights.count else { return area }
         var spilled: Float = 0
         let rise = area / Self.binWidth
-        for (offset, weight) in [(-1, Float(0.25)), (0, 0.5), (1, 0.25)] {
+        for (offset, weight) in [(-2, Float(0.1)), (-1, 0.2), (0, 0.4), (1, 0.2), (2, 0.1)] {
             let j = i + offset
             guard j >= 0, j < heights.count else {
                 spilled += rise * weight * Self.binWidth
@@ -69,10 +69,17 @@ struct Heightfield {
         return spilled
     }
 
-    /// Lets steep columns slide into their neighbours.
+    /// Lets steep columns slide into their neighbours and evens out single
+    /// flakes, so light snow reads as a thin blanket rather than dots.
     mutating func relax(maxSlope: Float = 1.1) {
         let maxStep = maxSlope * Self.binWidth
-        guard heights.count > 1 else { return }
+        guard heights.count > 2 else { return }
+        var previous = heights[0]
+        for i in 1..<(heights.count - 1) {
+            let current = heights[i]
+            heights[i] = current + 0.12 * (previous + heights[i + 1] - 2 * current)
+            previous = current
+        }
         for i in 0..<(heights.count - 1) {
             let diff = heights[i] - heights[i + 1]
             if diff > maxStep {

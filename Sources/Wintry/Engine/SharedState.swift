@@ -19,6 +19,7 @@ struct WorldSnapshot {
     var windows: [TrackedWindow] = []
     var windowsGeneration = 0
     var dockFrame: CGRect?
+    var hasDockFrame: Bool { dockFrame != nil }
     var power = PowerState()
     var primaryScreenHeight: CGFloat = 0
 }

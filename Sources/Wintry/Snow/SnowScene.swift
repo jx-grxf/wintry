@@ -45,6 +45,8 @@ final class SnowScene: OverlayScene {
     /// Window tops at or above this line touch the menu bar (maximised
     /// windows); snow there would cover the menu bar.
     private let highestSurface: Float
+    private var cap: [Float] = []
+    private var icicles: [(x: Float, length: Float, width: Float)] = []
 
     private var rng = RNG()
     private var flakes: [Flake] = []
@@ -73,6 +75,23 @@ final class SnowScene: OverlayScene {
         size = SIMD2(Float(frame.width), Float(frame.height))
         self.allowsWindowPiles = allowsWindowPiles
         highestSurface = Float(frame.height - menuBarHeight) - 2
+        buildCap()
+    }
+
+    /// A fixed ragged profile; it never changes, so it costs one sprite per column.
+    private func buildCap() {
+        let count = Int(size.x / Heightfield.binWidth) + 1
+        let p1 = rng.range(0, 6.3), p2 = rng.range(0, 6.3), p3 = rng.range(0, 6.3)
+        cap = (0..<count).map { i in
+            let x = Float(i) * Heightfield.binWidth
+            let wave = sinf(x * 0.011 + p1) * 1.2 + sinf(x * 0.047 + p2) * 0.8 + sinf(x * 0.13 + p3) * 0.45
+            return max(0.8, 3.2 + wave)
+        }
+        var x: Float = rng.range(20, 120)
+        while x < size.x - 10 {
+            icicles.append((x, rng.range(3, 11), rng.range(1.6, 2.8)))
+            x += rng.range(60, 260)
+        }
     }
 
     func wantsWake(cursorGlobal: CGPoint) -> Bool { false }
@@ -124,7 +143,7 @@ final class SnowScene: OverlayScene {
 
     // MARK: Flakes
 
-    private var baseSize: Float { 2.4 + Float(settings.flakeSize) * 7.5 }
+    private var baseSize: Float { 3.2 + Float(settings.flakeSize) * 8 }
     private var baseFall: Float { 22 + Float(settings.fallSpeed) * 150 }
 
     private func flakeCount(saving: Bool, flurry: Bool) -> Int {
@@ -148,8 +167,8 @@ final class SnowScene: OverlayScene {
 
     private func makeFlake(anywhere: Bool) -> Flake {
         var kind = Flake.Kind.soft
-        var depth = powf(rng.unit(), 0.85)
-        var s = baseSize * (0.38 + 0.62 * depth) * rng.range(0.7, 1.3)
+        var depth = powf(rng.unit(), 0.6)
+        var s = baseSize * (0.5 + 0.5 * depth) * rng.range(0.75, 1.25)
         var speed = baseFall * (0.4 + 0.75 * depth) * rng.range(0.85, 1.15)
         if rng.unit() < 0.025 {
             kind = .bokeh
@@ -446,6 +465,26 @@ final class SnowScene: OverlayScene {
     private func emit(into batch: inout SpriteBatch, time: Float) {
         for f in flakes where f.depth < 0.5 && f.kind != .bokeh { emit(f, into: &batch) }
 
+        if settings.capMenuBar && settings.enabled {
+            let w = Heightfield.binWidth
+            for i in 0..<(cap.count - 1) {
+                let hl = cap[i], hr = cap[i + 1]
+                let column = max(hl, hr) + 0.6
+                // Rotated half a turn: the pile shader's top edge becomes the lower, ragged edge.
+                batch.add(Sprite(kind: .pileColumn,
+                                 center: SIMD2((Float(i) + 0.5) * w, size.y - column * 0.5 + 0.3),
+                                 size: SIMD2(w + 0.8, column), color: SIMD4(1, 1, 1, 0.97),
+                                 rotation: .pi, params: SIMD4(hr + 0.3, hl + 0.3, 0, 0)))
+            }
+            for icicle in icicles {
+                let top = size.y - 2
+                batch.add(Sprite(kind: .roundedRect,
+                                 center: SIMD2(icicle.x, top - icicle.length * 0.5),
+                                 size: SIMD2(icicle.width, icicle.length),
+                                 color: SIMD4(0.86, 0.93, 1, 0.85), params: SIMD4(icicle.width * 0.5, 0, 0, 0)))
+            }
+        }
+
         if let b = bottom { emitPile(b, visible: nil, into: &batch) }
         for pile in piles.values { emitPile(pile.field, visible: pile, into: &batch) }
 
@@ -464,8 +503,8 @@ final class SnowScene: OverlayScene {
         switch f.kind {
         case .soft:
             batch.add(Sprite(kind: .softFlake, center: f.p, size: SIMD2(repeating: f.size),
-                             color: SIMD4(0.88 + 0.12 * d, 0.93 + 0.07 * d, 1, 0.3 + 0.62 * d),
-                             params: SIMD4(0.15 + 0.45 * d, 0, 0, 0)))
+                             color: SIMD4(0.92 + 0.08 * d, 0.95 + 0.05 * d, 1, 0.5 + 0.5 * d),
+                             params: SIMD4(0.3 + 0.38 * d, 0, 0, 0)))
         case .crystal:
             let glint = 0.8 + 0.2 * cosf(f.rot * 3)
             batch.add(Sprite(kind: .crystal, center: f.p, size: SIMD2(repeating: f.size),

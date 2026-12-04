@@ -168,6 +168,11 @@ private struct SnowPane: View {
                 }
                 .toggleStyle(.switch)
                 .disabled(snow.placement == .desktop)
+                Toggle(isOn: $snow.capMenuBar) {
+                    Text("Snow on the menu bar")
+                    Text("A ragged layer of snow along the top of each screen.")
+                }
+                .toggleStyle(.switch)
                 Toggle(isOn: $snow.settleAtBottom) {
                     Text("Settle at the bottom of the screen")
                     Text("Sweep it away with the pointer.")
@@ -265,6 +270,18 @@ private struct DockPane: View {
             LightsPane(lights: $lights, place: "Dock", placements: [.aboveEverything, .aboveWindows])
         }
         .onReceive(poll) { _ in trusted = DockLocator.isTrusted }
+        .safeAreaInset(edge: .bottom) {
+            if trusted && !SharedState.shared.read().hasDockFrame && lights.enabled {
+                HStack {
+                    Text("Access granted. Wintry needs a restart to see the Dock.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Restart Wintry") { AppRelauncher.relaunch() }
+                }
+                .padding(12)
+                .background(.bar)
+            }
+        }
     }
 }
 

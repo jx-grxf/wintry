@@ -22,16 +22,19 @@ private struct Bulb {
 
 final class LightsScene: OverlayScene {
     private let globalFrame: CGRect
-    private let rail: LightRail
+    private var rail = LightRail(start: .zero, end: SIMD2(1, 0), hang: SIMD2(0, -1))
+    private let railFor: (WorldSnapshot) -> LightRail?
     private let pick: (WorldSnapshot) -> LightSettings
     private var settings: LightSettings
     private var bulbs: [Bulb] = []
     private var cable: [SIMD2<Float>] = []
-    private var rng = RNG()
 
-    init(globalFrame: CGRect, rail: LightRail, settings: @escaping (WorldSnapshot) -> LightSettings) {
+    /// `rail` is asked every frame, so a string can follow a moving edge
+    /// (the Dock growing or shrinking) without rebuilding its window.
+    init(globalFrame: CGRect, rail: @escaping (WorldSnapshot) -> LightRail?,
+         settings: @escaping (WorldSnapshot) -> LightSettings) {
         self.globalFrame = globalFrame
-        self.rail = rail
+        self.railFor = rail
         self.pick = settings
         self.settings = LightSettings(enabled: false)
     }
@@ -47,9 +50,14 @@ final class LightsScene: OverlayScene {
         let spacing = 18 + Float(settings.spacing) * 32
         let count = max(2, Int(length / spacing))
         let step = length / Float(count)
+        // Seeded by index: a rebuild (new spacing, Dock resized) keeps every
+        // bulb's tilt and rhythm instead of reshuffling the whole string.
         bulbs = (0..<count).map { i in
-            Bulb(s: step * (Float(i) + 0.5), rest: rng.signed() * 0.14, angle: 0,
-                 phase: rng.range(0, 2 * .pi), rate: rng.range(0.7, 2.2))
+            var rng = RNG(seed: UInt64(i) &* 0x9E37_79B9_7F4A_7C15 &+ 0x1234_5678)
+            _ = rng.next()
+            let rest = rng.signed() * 0.32
+            return Bulb(s: step * (Float(i) + 0.5), rest: rest, angle: rest,
+                        phase: rng.range(0, 2 * .pi), rate: rng.range(0.7, 2.2))
         }
         cable = []
         var s: Float = 0
@@ -74,12 +82,14 @@ final class LightsScene: OverlayScene {
 
     func step(_ input: FrameInput, into batch: inout SpriteBatch) -> SceneActivity {
         let next = pick(input.world)
-        if next != settings {
-            let geometryChanged = next.spacing != settings.spacing || next.swagWidth != settings.swagWidth
-                || next.swagDepth != settings.swagDepth || bulbs.isEmpty
-            settings = next
-            if geometryChanged { rebuild() }
-        }
+        guard let nextRail = railFor(input.world) else { return .idle }
+        let railMoved = simd_distance(nextRail.start, rail.start) > 0.5 || simd_distance(nextRail.end, rail.end) > 0.5
+            || nextRail.hang != rail.hang
+        let geometryChanged = railMoved || bulbs.isEmpty || next.spacing != settings.spacing
+            || next.swagWidth != settings.swagWidth || next.swagDepth != settings.swagDepth
+        settings = next
+        if railMoved { rail = nextRail }
+        if geometryChanged { rebuild() }
         guard settings.enabled, !input.world.power.displaysAsleep else { return .idle }
 
         let dt = input.dt

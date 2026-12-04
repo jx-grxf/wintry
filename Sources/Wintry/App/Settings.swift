@@ -97,6 +97,7 @@ struct SnowSettings: Codable, Equatable {
     var wind = 0.0
     var settleOnWindows = true
     var settleAtBottom = true
+    var capMenuBar = true
     var repelStrength = 0.5
     var placement = OverlayPlacement.aboveEverything
 }
@@ -162,6 +163,7 @@ extension SnowSettings {
         wind = try c.decodeIfPresent(Double.self, forKey: .wind) ?? d.wind
         settleOnWindows = try c.decodeIfPresent(Bool.self, forKey: .settleOnWindows) ?? d.settleOnWindows
         settleAtBottom = try c.decodeIfPresent(Bool.self, forKey: .settleAtBottom) ?? d.settleAtBottom
+        capMenuBar = try c.decodeIfPresent(Bool.self, forKey: .capMenuBar) ?? d.capMenuBar
         repelStrength = try c.decodeIfPresent(Double.self, forKey: .repelStrength) ?? d.repelStrength
         placement = try c.decodeIfPresent(OverlayPlacement.self, forKey: .placement) ?? d.placement
     }

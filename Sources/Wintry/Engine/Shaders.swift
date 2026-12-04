@@ -66,9 +66,11 @@ enum Shaders {
         float3 rgb = in.color.rgb;
 
         switch (in.kind) {
-        case 0: { // soft flake
+        case 0: { // soft flake, shaded like a small ball of snow
             float d = length(q) * 2.0;
             alpha = 1.0 - smoothstep(in.params.x, 1.0, d);
+            float2 light = q * 2.0 - float2(-0.3, 0.35);
+            rgb *= mix(1.0, 0.78, clamp(dot(light, light) * 0.45, 0.0, 1.0));
             break;
         }
         case 1: { // six-armed crystal
@@ -84,7 +86,7 @@ enum Shaders {
         case 2: { // snow pile column, params.xy = top height at left/right edge
             float y = in.uv.y * in.size.y;
             float top = mix(in.params.x, in.params.y, in.uv.x);
-            alpha = clamp((top - y) / 0.9, 0.0, 1.0);
+            alpha = clamp((top - y) / 0.9, 0.0, 1.0) * smoothstep(0.2, 1.6, top);
             float depth = clamp((top - y) / max(top, 1.0), 0.0, 1.0);
             float rim = 1.0 - smoothstep(0.0, 2.2, top - y);
             rgb = mix(float3(0.93, 0.96, 1.0), float3(0.78, 0.84, 0.93), depth * 0.85);
@@ -107,8 +109,8 @@ enum Shaders {
             float on = in.params.x;
             float core = exp(-across * across * 2.2) * exp(-pow((t - 0.42) * 2.6, 2.0));
             float rim = smoothstep(0.55, 1.0, across);
-            float3 glass = mix(rgb * 0.22 + 0.03, rgb * (0.75 + 0.25 * (1.0 - across)), on);
-            glass = mix(glass, float3(1.0, 0.98, 0.92), core * on * 0.75);
+            float3 glass = mix(rgb * 0.22 + 0.03, rgb * (0.7 + 0.35 * (1.0 - across)), on);
+            glass = mix(glass, mix(rgb, float3(1.0, 0.97, 0.9), 0.55), core * on * 0.55);
             glass += rim * mix(0.06, 0.18, on) * mix(float3(1.0), rgb, 0.5);
             float spec = exp(-pow((x + 0.32) * 5.0, 2.0) - pow((t - 0.3) * 5.5, 2.0));
             rgb = glass + spec * 0.55;
