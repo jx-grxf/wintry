@@ -28,6 +28,16 @@ rm -rf "${APP}"
 mkdir -p "${CONTENTS}/MacOS" "${CONTENTS}/Resources"
 cp "${BIN_DIR}/${APP_NAME}" "${CONTENTS}/MacOS/${APP_NAME}"
 cp Resources/AppIcon.icns "${CONTENTS}/Resources/AppIcon.icns"
+# macOS 26 and later read the Liquid Glass icon from Assets.car; earlier
+# releases fall back to AppIcon.icns.
+if xcrun --find actool >/dev/null 2>&1; then
+  ICON_TMP="$(mktemp -d)"
+  xcrun actool design/AppIcon.icon --compile "${ICON_TMP}" --platform macosx \
+    --minimum-deployment-target 14.0 --app-icon AppIcon \
+    --output-partial-info-plist "${ICON_TMP}/partial.plist" >/dev/null
+  cp "${ICON_TMP}/Assets.car" "${CONTENTS}/Resources/Assets.car"
+  rm -rf "${ICON_TMP}"
+fi
 
 # SwiftPM resource bundles (KeyboardShortcuts' localizations) are looked up in
 # Bundle.main.resourceURL first.
@@ -45,6 +55,7 @@ cat > "${CONTENTS}/Info.plist" <<PLIST
     <key>CFBundleIdentifier</key><string>${BUNDLE_ID}</string>
     <key>CFBundleExecutable</key><string>${APP_NAME}</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>CFBundleIconName</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>${VERSION}</string>
     <key>CFBundleVersion</key><string>${BUILD_NUMBER}</string>
@@ -58,5 +69,7 @@ cat > "${CONTENTS}/Info.plist" <<PLIST
 </plist>
 PLIST
 
-codesign --force --deep --options runtime --timestamp=none --sign "${SIGN_IDENTITY}" "${APP}"
+TIMESTAMP="--timestamp=none"
+[[ "${SIGN_IDENTITY}" == Developer\ ID* ]] && TIMESTAMP="--timestamp"
+codesign --force --deep --options runtime "${TIMESTAMP}" --sign "${SIGN_IDENTITY}" "${APP}"
 echo "Built ${APP} (${VERSION}, build ${BUILD_NUMBER})"

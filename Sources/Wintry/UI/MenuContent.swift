@@ -88,11 +88,10 @@ struct MenuContent: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Image(systemName: "snowflake")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 30, height: 30)
-                .background(Color(red: 0.12, green: 0.22, blue: 0.45), in: .rect(cornerRadius: 8, style: .continuous))
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: 32, height: 32)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Wintry").font(.headline)
                 Text(status).font(.caption).foregroundStyle(.secondary)
