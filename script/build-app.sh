@@ -27,6 +27,14 @@ CONTENTS="${APP}/Contents"
 rm -rf "${APP}"
 mkdir -p "${CONTENTS}/MacOS" "${CONTENTS}/Resources"
 cp "${BIN_DIR}/${APP_NAME}" "${CONTENTS}/MacOS/${APP_NAME}"
+# SwiftPM stamps the deployment target as the SDK version. macOS reads that
+# stamp and shows an app built "for macOS 14" in the old look, without Liquid
+# Glass window chrome, so it gets the SDK the binary was really built with.
+SDK_VERSION="$(xcrun --sdk macosx --show-sdk-version)"
+for ARCH in arm64 x86_64; do
+  xcrun vtool -arch "${ARCH}" -set-build-version macos 14.0 "${SDK_VERSION}" -replace \
+    -output "${CONTENTS}/MacOS/${APP_NAME}" "${CONTENTS}/MacOS/${APP_NAME}"
+done
 cp Resources/AppIcon.icns "${CONTENTS}/Resources/AppIcon.icns"
 cp Resources/author.png "${CONTENTS}/Resources/author.png"
 # macOS 26 and later read the Liquid Glass icon from Assets.car; earlier
