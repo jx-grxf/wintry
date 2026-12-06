@@ -31,18 +31,20 @@ jobs:
           dotnet-version: 8.0.x
           cache: true
           cache-dependency-path: windows/**/packages.lock.json
+      - uses: microsoft/setup-msbuild@v2
       - name: Restore
         run: dotnet restore Wintry.sln --locked-mode
       - name: Build
-        run: dotnet build Wintry.sln -c Release --no-restore
+        run: msbuild Wintry.sln /p:Configuration=Release /m
       - name: Test scenes and compile HLSL
         run: dotnet test Wintry.Tests -c Release --no-build --no-restore --logger "trx"
       - name: Publish self-contained
         run: |
-          dotnet publish Wintry -c Release -r win-x64 --self-contained true -p:RestoreLockedMode=true -o artifacts/ci
+          $publish = (New-Item -ItemType Directory -Force "artifacts/ci").FullName
+          msbuild Wintry/Wintry.csproj /t:Restore,Publish /p:Configuration=Release /p:Platform=x64 /p:RuntimeIdentifier=win-x64 /p:SelfContained=true /p:RestoreLockedMode=true "-p:PublishDir=$publish/"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           foreach ($file in 'Wintry.exe', 'hostfxr.dll', 'Microsoft.UI.Xaml.dll', 'Microsoft.UI.Xaml.Controls.pri', 'resources.pri', 'Assets/Wintry.ico') {
-            if (!(Test-Path "artifacts/ci/$file")) { throw "Publish is missing $file" }
+            if (!(Test-Path "$publish/$file")) { throw "Publish is missing $file" }
           }
       - name: Smoke test launch
         run: |

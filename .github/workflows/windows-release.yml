@@ -44,6 +44,7 @@ jobs:
           dotnet-version: 8.0.x
           cache: true
           cache-dependency-path: windows/**/packages.lock.json
+      - uses: microsoft/setup-msbuild@v2
       - name: Validate version
         run: |
           $version = (Get-Content ../VERSION -Raw).Trim()
@@ -56,9 +57,9 @@ jobs:
         run: dotnet test Wintry.Tests -c Release -p:RestoreLockedMode=true
       - name: Build, publish and pack
         run: |
-          $publish = "artifacts/$env:RID/publish"
-          $release = "artifacts/$env:RID/release"
-          dotnet publish Wintry -c Release -r $env:RID --self-contained true -p:Platform=$env:BUILD_PLATFORM -p:RestoreLockedMode=true -o $publish
+          $publish = (New-Item -ItemType Directory -Force "artifacts/$env:RID/publish").FullName
+          $release = (New-Item -ItemType Directory -Force "artifacts/$env:RID/release").FullName
+          msbuild Wintry/Wintry.csproj /t:Restore,Publish /p:Configuration=Release /p:Platform=$env:BUILD_PLATFORM /p:RuntimeIdentifier=$env:RID /p:SelfContained=true /p:RestoreLockedMode=true "-p:PublishDir=$publish/"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           foreach ($file in 'Wintry.exe', 'hostfxr.dll', 'Microsoft.UI.Xaml.dll', 'Microsoft.UI.Xaml.Controls.pri', 'resources.pri', 'Assets/Wintry.ico') {
             if (!(Test-Path "$publish/$file")) { throw "Publish is missing $file" }
