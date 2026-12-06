@@ -6,6 +6,7 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using Vortice.Direct3D11;
 using Vortice.DXGI;
@@ -42,7 +43,8 @@ internal sealed class ScenePreviewControl : Grid
     private readonly Windows.UI.ViewManagement.UISettings accessibility = new();
     private bool reduceMotion;
 
-    public ScenePreviewControl(D3DContext? gpu, Feature feature, Func<WintrySettings> settings, double height = 166)
+    public ScenePreviewControl(D3DContext? gpu, Feature feature, Func<WintrySettings> settings, double height = 166,
+        float cornerRadius = 8)
     {
         this.gpu = gpu;
         this.feature = feature;
@@ -57,10 +59,29 @@ internal sealed class ScenePreviewControl : Grid
         timer.Tick += (_, _) => Render();
         Loaded += (_, _) => Recreate();
         Unloaded += (_, _) => Release();
-        SizeChanged += (_, _) => Recreate();
+        SizeChanged += (_, e) =>
+        {
+            Round(e.NewSize, cornerRadius);
+            Recreate();
+        };
         panel.CompositionScaleChanged += (_, _) => Recreate();
         PointerMoved += OnPointer;
         PointerExited += (_, _) => cursor = new(-10_000);
+    }
+
+    /// <summary>
+    /// Border.CornerRadius doesn't clip a swap chain, so round the composition visual itself.
+    /// </summary>
+    private void Round(global::Windows.Foundation.Size size, float radius)
+    {
+        if (radius <= 0 || size.Width < 1 || size.Height < 1)
+            return;
+        var visual = ElementCompositionPreview.GetElementVisual(this);
+        var compositor = visual.Compositor;
+        var shape = compositor.CreateRoundedRectangleGeometry();
+        shape.Size = new((float)size.Width, (float)size.Height);
+        shape.CornerRadius = new(radius, radius);
+        visual.Clip = compositor.CreateGeometricClip(shape);
     }
 
     private void OnPointer(object sender, PointerRoutedEventArgs args)
@@ -150,7 +171,7 @@ internal sealed class ScenePreviewControl : Grid
             var size = chain.Description1;
             gpu.RenderSprites(target, (int)size.Width, (int)size.Height, new((float)ActualWidth, (float)ActualHeight),
                 batch.Sprites, new Color4(0.055f, 0.09f, 0.145f, 1));
-            chain.Present(0, PresentFlags.None).CheckError();
+            gpu.Present(chain);
             if (feature == Feature.Fireworks && activity == SceneActivity.Idle)
                 scene = new FireworksScene(new(0, 0, (float)ActualWidth, (float)ActualHeight), 7, config.NewYear.Intensity);
         }

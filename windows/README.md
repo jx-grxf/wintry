@@ -65,6 +65,11 @@ Set `$env:WINTRY_NEW_YEAR_IN = "10"` before launch to bring midnight forward
 to ten seconds after startup. Set `$env:WINTRY_MAX_FPS = "30"` to cap overlay
 rendering for measurements.
 
+Set `$env:WINTRY_DEBUG = "1"` to write a trace to
+`%LOCALAPPDATA%\Wintry\debug.log`. It records when overlays hide for a
+full-screen window (with the window's class and title), display changes, power
+events and renderer errors.
+
 ## Architecture
 
 `Wintry.Core` holds the settings, scenes, heightfield, occlusion math and

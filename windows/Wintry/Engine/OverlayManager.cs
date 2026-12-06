@@ -20,6 +20,12 @@ internal sealed class OverlayManager(D3DContext gpu, SharedState state, WindowTr
     private float showLength, showIntensity;
     private DateTimeOffset previousTick = DateTimeOffset.Now;
     private DateTimeOffset? lastMidnight;
+    private readonly FullScreenStabilizer stabilizer = new(500);
+    private FullScreenResult rawFullScreen = FullScreenResult.None;
+    private FullScreenResult fullScreen = FullScreenResult.None;
+    private long nextFullScreenProbe;
+    private int notificationState = -1;
+    private bool lastPauseAll;
     private sealed record Entry(OverlaySurface Surface, PixelRect Frame, OverlayPlacement Placement, nint Taskbar, RailState? Rail);
     private sealed class RailState(Taskbar initial, PixelRect strip, DipRect frame)
     {
@@ -41,19 +47,30 @@ internal sealed class OverlayManager(D3DContext gpu, SharedState state, WindowTr
     public void ReloadDisplays()
     {
         var next = MonitorInfo.Enumerate();
-        if (!monitors.SequenceEqual(next))
+        // WM_SETTINGCHANGE arrives often (and in bursts inside VMs). Only a new monitor layout
+        // needs new surfaces; a work-area or refresh-rate change keeps everything on screen.
+        if (!SameLayout(monitors, next))
         {
+            DebugLog.Write($"Displays changed: {string.Join(", ", next.Select(m => $"{m.Pixels.Width}x{m.Pixels.Height}@{m.Scale:0.##}"))}");
             DisposeSurfaces();
             monitors = next;
             taskbars = [];
             desktop = 0;
             nextDesktopProbe = 0;
+            stabilizer.Reset();
         }
+        else if (!monitors.SequenceEqual(next))
+            monitors = next;
         Tick();
     }
 
+    private static bool SameLayout(MonitorInfo[] a, MonitorInfo[] b) =>
+        a.Length == b.Length && a.Zip(b).All(p => p.First.Handle == p.Second.Handle &&
+            p.First.Pixels == p.Second.Pixels && p.First.Scale == p.Second.Scale);
+
     public void ShellRestarted()
     {
+        DebugLog.Write("Explorer restarted; rebuilding overlays");
         DisposeSurfaces();
         desktop = 0;
         nextDesktopProbe = 0;
@@ -132,10 +149,14 @@ internal sealed class OverlayManager(D3DContext gpu, SharedState state, WindowTr
 
         taskbars = settings.TaskbarLights.Enabled || taskbars.Length == 0 ? TaskbarLocator.Locate(monitors) : taskbars;
         var foreground = Native.GetForegroundWindow();
-        var fullScreen = settings.ShowInFullScreenApps
-            ? FullScreenResult.None
-            : FullScreenMonitor.Evaluate(foreground, monitors);
+        UpdateFullScreen(settings.ShowInFullScreenApps, foreground);
         bool pauseAll = paused || world.Power.DisplaysAsleep || fullScreen.PauseAll;
+        if (pauseAll != lastPauseAll)
+        {
+            DebugLog.Write($"Overlays {(pauseAll ? "paused" : "running")} (user pause {paused}, displays asleep {world.Power.DisplaysAsleep}, " +
+                $"exclusive full screen {fullScreen.PauseAll})");
+            lastPauseAll = pauseAll;
+        }
         tracker.Configure(monitors, !pauseAll && settings.Snow.Enabled && settings.Snow.SettleOnWindows &&
             settings.Snow.Placement != OverlayPlacement.Desktop);
 
@@ -153,6 +174,7 @@ internal sealed class OverlayManager(D3DContext gpu, SharedState state, WindowTr
         {
             nextDesktopProbe = uptime + 5000;
             desktop = OverlayWindow.FindDesktopParent();
+            DebugLog.Write(desktop != 0 ? $"Desktop layer found: 0x{desktop:X}" : "Desktop layer not found; retrying in 5 s");
             if (desktop != 0)
                 foreach (var key in surfaces.Where(pair => pair.Value.Placement == OverlayPlacement.Desktop).Select(pair => pair.Key).ToArray())
                 {
@@ -212,6 +234,14 @@ internal sealed class OverlayManager(D3DContext gpu, SharedState state, WindowTr
             wanted.Add(key);
             if (retryAfter.TryGetValue(key, out long retry) && uptime < retry)
                 return;
+            if (surfaces.TryGetValue(key, out var broken) && broken.Surface.Faulted)
+            {
+                DebugLog.Write($"{kind} overlay on monitor 0x{m.Handle:X} stopped after a renderer error; retrying in 5 s");
+                broken.Surface.Dispose();
+                surfaces.Remove(key);
+                retryAfter[key] = uptime + 5000;
+                return;
+            }
             if (!surfaces.TryGetValue(key, out var e) || e.Frame != rect || e.Placement != placement ||
                 e.Taskbar != taskbar)
             {
@@ -235,6 +265,7 @@ internal sealed class OverlayManager(D3DContext gpu, SharedState state, WindowTr
                 }
                 catch (Exception error)
                 {
+                    DebugLog.Write($"{kind} overlay on monitor 0x{m.Handle:X} couldn't start: {error.Message}");
                     retryAfter[key] = uptime + 5000;
                     failed(error);
                     return;
@@ -245,6 +276,53 @@ internal sealed class OverlayManager(D3DContext gpu, SharedState state, WindowTr
             bool suppressMonitor = pauseAll || fullScreen.Suppresses(m.Handle);
             e.Surface.SetSuppressed(suppressMonitor);
         }
+    }
+
+    private void UpdateFullScreen(bool ignore, nint foreground)
+    {
+        if (ignore || monitors.Length == 0)
+        {
+            if (fullScreen.PauseAll || fullScreen.SuppressedMonitors.Count > 0)
+                DebugLog.Write("Full-screen suppression off (setting)");
+            rawFullScreen = fullScreen = FullScreenResult.None;
+            stabilizer.Reset();
+            return;
+        }
+
+        // Tick also runs for every slider step; walking all windows that often buys nothing.
+        long now = Environment.TickCount64;
+        if (now >= nextFullScreenProbe)
+        {
+            nextFullScreenProbe = now + 200;
+            var raw = FullScreenMonitor.Evaluate(foreground, monitors);
+            if (DebugLog.Enabled)
+            {
+                int quns = FullScreenMonitor.NotificationState();
+                if (quns != notificationState)
+                {
+                    DebugLog.Write($"Notification state {notificationState} -> {quns}");
+                    notificationState = quns;
+                }
+                if (!raw.EquivalentTo(rawFullScreen))
+                    DebugLog.Write($"Full-screen candidate: {Describe(raw)}");
+            }
+            rawFullScreen = raw;
+        }
+
+        var stable = stabilizer.Update(rawFullScreen, now);
+        if (!stable.EquivalentTo(fullScreen))
+            DebugLog.Write($"Full-screen suppression now: {Describe(stable)}");
+        fullScreen = stable;
+    }
+
+    private static string Describe(FullScreenResult result)
+    {
+        if (result.PauseAll)
+            return "pause all (exclusive Direct3D full screen)";
+        if (result.SuppressedMonitors.Count == 0)
+            return "none";
+        return string.Join("; ", result.SuppressedMonitors.Select(m =>
+            $"monitor 0x{m:X} by {(result.Windows?.TryGetValue(m, out var w) == true ? FullScreenMonitor.Describe(w) : "presentation mode")}"));
     }
 
     private static LightRail RailFor(Taskbar bar, PixelRect strip, DipRect frame, float bulbSize)

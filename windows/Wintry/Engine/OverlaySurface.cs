@@ -35,6 +35,7 @@ internal sealed class OverlaySurface : IDisposable
     private bool visible;
     private volatile bool waitingForInput;
     private volatile bool finished;
+    private volatile bool faulted;
     private bool cursorWasNear;
     private int width = 1, height = 1;
 
@@ -82,6 +83,8 @@ internal sealed class OverlaySurface : IDisposable
 
     public double FramesPerSecond { get; private set; }
     public bool Finished => finished;
+    /// <summary>The render thread stopped after an error; the manager replaces the surface.</summary>
+    public bool Faulted => faulted;
 
     public void SetSuppressed(bool value)
     {
@@ -158,7 +161,7 @@ internal sealed class OverlaySurface : IDisposable
                     {
                         Resize(1, 1);
                         gpu.RenderSprites(target!, 1, 1, dipSize, []);
-                        swapChain.Present(0, PresentFlags.None).CheckError();
+                        gpu.Present(swapChain);
                     }
                     previous = 0;
                     FramesPerSecond = 0;
@@ -195,7 +198,7 @@ internal sealed class OverlaySurface : IDisposable
                 if (latencyHandle != 0 && Native.WaitForSingleObject(latencyHandle, 100) != 0)
                     continue;
                 gpu.RenderSprites(target!, width, height, dipSize, batch.Sprites);
-                swapChain.Present(0, PresentFlags.None).CheckError();
+                gpu.Present(swapChain);
                 finished = idle;
 
                 frames++;
@@ -231,6 +234,8 @@ internal sealed class OverlaySurface : IDisposable
         }
         catch (Exception ex)
         {
+            faulted = true;
+            DebugLog.Write($"Overlay renderer stopped: {ex.GetType().Name}: {ex.Message}");
             failed(ex);
         }
     }

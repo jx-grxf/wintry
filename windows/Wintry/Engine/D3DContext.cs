@@ -36,6 +36,10 @@ internal sealed class D3DContext : IDisposable
         context = immediate!;
         try
         {
+            // The overlays render on their own threads and the settings previews on the UI thread;
+            // Gate serialises our calls, this also covers DXGI and DirectComposition using the context.
+            using (var multithread = context.QueryInterfaceOrNull<ID3D11Multithread>())
+                multithread?.SetMultithreadProtected(true);
             using var dxgi = Device.QueryInterface<IDXGIDevice>();
             using var adapter = dxgi.GetAdapter();
             factory = adapter.GetParent<IDXGIFactory2>();
@@ -85,6 +89,13 @@ internal sealed class D3DContext : IDisposable
                 swapChain.MaximumFrameLatency = 1;
             return swapChain;
         }
+    }
+
+    /// <summary>Present touches the immediate context, so it must not overlap another thread's draw.</summary>
+    public void Present(IDXGISwapChain1 chain)
+    {
+        lock (Gate)
+            chain.Present(0, PresentFlags.None).CheckError();
     }
 
     public ID3D11RenderTargetView CreateTarget(IDXGISwapChain2 chain)

@@ -45,6 +45,7 @@ internal static class Program
             }
             catch { }
 
+            DebugLog.Start();
             XamlCheckProcessRequirements();
             WinRT.ComWrappersSupport.InitializeComWrappers();
             Application.Start(initialization =>
@@ -81,11 +82,15 @@ internal sealed class WintryApplication : Application, IXamlMetadataProvider
     public WintryApplication()
     {
         UnhandledException += (_, e) => Program.LogCrash("Application.UnhandledException", e.Exception);
+        // Wintry's overlays are plain Win32 windows, so by default XAML would end the app as soon as
+        // the welcome, settings or tray window closes. Only Quit may end it.
+        DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         Resources.MergedDictionaries.Add(new XamlControlsResources());
+        Wintry.UI.Theme.Load();
         controller = new WintryController(DispatcherQueue.GetForCurrentThread(), Exit);
         controller.Start();
     }

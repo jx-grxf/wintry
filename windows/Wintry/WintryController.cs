@@ -315,6 +315,7 @@ internal sealed class WintryController
     private void ReportRendererError(Exception ex)
     {
         Trace.TraceError(ex.ToString());
+        DebugLog.Write($"Renderer error: {ex}");
         dispatcher.TryEnqueue(() =>
         {
             Status = "An effect couldn’t start. Try restarting Wintry.";

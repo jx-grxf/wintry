@@ -17,15 +17,21 @@ internal sealed class PowerMonitor : IDisposable
         {
             case 4:
                 suspended = true;
+                DebugLog.Write("System suspending");
                 break;
             case 7:
             case 18:
                 suspended = false;
                 displayOff = false;
+                DebugLog.Write("System resumed");
                 break;
             case 0x8013 when payload != 0 && Marshal.PtrToStructure<Guid>(payload) == DisplayState &&
                                           Marshal.ReadInt32(payload, 16) >= 4:
-                displayOff = Marshal.ReadInt32(payload, 20) == 0;
+                // 0 = off, 1 = on, 2 = dimmed; a dimmed display still shows the overlays.
+                int display = Marshal.ReadInt32(payload, 20);
+                if (displayOff != (display == 0))
+                    DebugLog.Write($"Console display state {display}");
+                displayOff = display == 0;
                 break;
         }
     }
