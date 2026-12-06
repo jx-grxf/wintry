@@ -4,14 +4,14 @@
 
 # Wintry
 
-Snow, string lights and fireworks for the Mac desktop. Free, open source, drawn with Metal at your display's refresh rate.
+Snow, string lights and fireworks for macOS and Windows 11. Free, open source, drawn on the GPU at your display's refresh rate.
 
 [![Release](https://img.shields.io/github/v/release/jx-grxf/wintry?label=release)](https://github.com/jx-grxf/wintry/releases/latest)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-111111)
-![Swift](https://img.shields.io/badge/Swift-6-orange)
+![Windows 11](https://img.shields.io/badge/Windows-11-0078D4)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-**[Download Wintry](https://github.com/jx-grxf/wintry/releases/latest/download/Wintry-0.2.0.dmg)** · [All releases](https://github.com/jx-grxf/wintry/releases) · [Architecture](ARCHITECTURE.md) · [Report an issue](https://github.com/jx-grxf/wintry/issues/new)
+**[Download for macOS](https://github.com/jx-grxf/wintry/releases/latest/download/Wintry-0.2.0.dmg)** · **[Download for Windows 11 (x64)](https://github.com/jx-grxf/wintry/releases/latest/download/Wintry-0.2.0-win-x64-Setup.exe)** · [Windows 11 ARM64](https://github.com/jx-grxf/wintry/releases/latest/download/Wintry-0.2.0-win-arm64-Setup.exe) · [Windows docs](windows/README.md) · [All releases](https://github.com/jx-grxf/wintry/releases) · [Architecture](ARCHITECTURE.md) · [Report an issue](https://github.com/jx-grxf/wintry/issues/new)
 
 </div>
 
