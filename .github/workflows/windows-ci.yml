@@ -1,0 +1,52 @@
+name: Windows CI
+
+on:
+  pull_request:
+    paths:
+      - windows/**
+      - VERSION
+      - .github/workflows/windows-*.yml
+  push:
+    branches: [main]
+    paths:
+      - windows/**
+      - VERSION
+      - .github/workflows/windows-*.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+          cache: true
+          cache-dependency-path: windows/**/packages.lock.json
+      - name: Restore
+        run: dotnet restore Wintry.sln --locked-mode
+      - name: Build
+        run: dotnet build Wintry.sln -c Release --no-restore
+      - name: Test scenes and compile HLSL
+        run: dotnet test Wintry.Tests -c Release --no-build --no-restore --logger "trx"
+      - name: Publish self-contained
+        run: |
+          dotnet publish Wintry -c Release -r win-x64 --self-contained true -p:RestoreLockedMode=true -o artifacts/ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($file in 'Wintry.exe', 'hostfxr.dll', 'Microsoft.UI.Xaml.dll', 'Microsoft.UI.Xaml.Controls.pri', 'Assets/Wintry.ico') {
+            if (!(Test-Path "artifacts/ci/$file")) { throw "Publish is missing $file" }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-test-results
+          path: windows/Wintry.Tests/TestResults/*.trx
+          if-no-files-found: ignore

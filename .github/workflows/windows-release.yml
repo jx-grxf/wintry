@@ -1,0 +1,104 @@
+name: Windows Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag, e.g. v0.2.0
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: windows
+    strategy:
+      matrix:
+        include:
+          - rid: win-x64
+            platform: x64
+          - rid: win-arm64
+            platform: ARM64
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+      RID: ${{ matrix.rid }}
+      BUILD_PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+          cache: true
+          cache-dependency-path: windows/**/packages.lock.json
+      - name: Validate version
+        run: |
+          $version = (Get-Content ../VERSION -Raw).Trim()
+          if ($version -notmatch '^\d+\.\d+\.\d+$' -or $env:RELEASE_TAG -cne "v$version") {
+            throw "Release tag must match VERSION."
+          }
+          "WINTRY_VERSION=$version" >> $env:GITHUB_ENV
+      - name: Test Windows renderer shader and portable core
+        if: matrix.rid == 'win-x64'
+        run: dotnet test Wintry.Tests -c Release -p:RestoreLockedMode=true
+      - name: Build, publish and pack
+        run: |
+          $publish = "artifacts/$env:RID/publish"
+          $release = "artifacts/$env:RID/release"
+          dotnet publish Wintry -c Release -r $env:RID --self-contained true -p:Platform=$env:BUILD_PLATFORM -p:RestoreLockedMode=true -o $publish
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($file in 'Wintry.exe', 'hostfxr.dll', 'Microsoft.UI.Xaml.dll', 'Microsoft.UI.Xaml.Controls.pri', 'Assets/Wintry.ico') {
+            if (!(Test-Path "$publish/$file")) { throw "Publish is missing $file" }
+          }
+          dotnet tool install vpk --version 1.2.161 --tool-path "$env:RUNNER_TEMP/velopack"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $packId = "Wintry-$env:RID"
+          & "$env:RUNNER_TEMP/velopack/vpk.exe" pack --packId $packId --packTitle Wintry --packAuthors "Johannes Grof" --packVersion $env:WINTRY_VERSION --packDir $publish --mainExe Wintry.exe --runtime $env:RID --channel $env:RID --outputDir $release --icon Wintry/Assets/Wintry.ico
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $assets = (New-Item -ItemType Directory -Force "artifacts/$env:RID/assets").FullName
+          $setup = @(Get-ChildItem $release -Filter '*-Setup.exe')
+          $full = @(Get-ChildItem $release -Filter '*-full.nupkg')
+          if ($setup.Count -ne 1 -or $full.Count -ne 1) { throw "Expected one installer and one full package." }
+          Copy-Item $setup[0].FullName "$assets/Wintry-$env:WINTRY_VERSION-$env:RID-Setup.exe"
+          Copy-Item $full[0].FullName $assets
+          Copy-Item "$release/releases.$env:RID.json" $assets
+          # Compress-Archive can omit hidden files. Stage the complete publish directory.
+          tar.exe -a -cf "$assets/Wintry-$env:WINTRY_VERSION-$env:RID-portable.zip" -C $publish .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wintry-${{ matrix.rid }}
+          path: windows/artifacts/${{ matrix.rid }}/assets/*
+          if-no-files-found: error
+
+  release:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: wintry-win-*
+          merge-multiple: true
+          path: release
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          files: release/*
+          fail_on_unmatched_files: true
