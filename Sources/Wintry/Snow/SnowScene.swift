@@ -124,12 +124,12 @@ final class SnowScene: OverlayScene {
         updateParticles(dt: dt, wind: wind.base)
 
         if !enabled {
-            for id in piles.keys { piles[id]?.field.melt(24 * dt) }
+            for i in piles.values.indices { piles.values[i].field.melt(24 * dt) }
             bottom?.melt(24 * dt)
             piles = piles.filter { !$0.value.field.isEmpty }
             if bottom?.isEmpty == true { bottom = nil }
         } else if frame % 3 == 0 {
-            for id in piles.keys { piles[id]?.field.relax() }
+            for i in piles.values.indices { piles.values[i].field.relax() }
             bottom?.relax(maxSlope: 0.9)
         }
 
@@ -280,10 +280,12 @@ final class SnowScene: OverlayScene {
             }
         }
         guard !piles.isEmpty else { return false }
-        for (id, pile) in piles where p.x >= pile.minX && p.x < pile.minX + pile.width {
+        for i in piles.values.indices {
+            let pile = piles.values[i]
+            guard p.x >= pile.minX, p.x < pile.minX + pile.width else { continue }
             let surface = pile.top + pile.field.height(at: p.x)
             guard prevY >= surface - 1, p.y <= surface, pile.isVisible(p.x) else { continue }
-            piles[id]?.field.deposit(at: p.x, area: area)
+            piles.values[i].field.deposit(at: p.x, area: area)
             return true
         }
         return false
@@ -370,11 +372,11 @@ final class SnowScene: OverlayScene {
             if r > 0 { removed.append((r, b.baseY)) }
             bottom = b
         }
-        for (id, pile) in piles where pile.isVisible(c.x) {
-            var field = pile.field
+        for i in piles.values.indices where piles.values[i].isVisible(c.x) {
+            var field = piles.values[i].field
             let r = scoop(&field)
             if r > 0 {
-                piles[id]?.field = field
+                piles.values[i].field = field
                 removed.append((r, field.baseY))
             }
         }
