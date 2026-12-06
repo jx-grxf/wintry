@@ -68,6 +68,12 @@ final class OverlaySurface: NSObject, CAMetalDisplayLinkDelegate, @unchecked Sen
     private var activity: SceneActivity = .animating
     private let startTime = CACurrentMediaTime()
     private let pausedLock = OSAllocatedUnfairLock(initialState: false)
+    /// CoreAnimation normally calls the link on the render thread, but on recent
+    /// macOS it can also deliver a deferred frame from the main thread's
+    /// transaction flush. Scenes are not thread-safe, so frames take turns.
+    private let frameLock = NSLock()
+    private var reportedForeignThread = false
+    private static let log = Logger(subsystem: "me.johannesgrof.wintry", category: "render")
 
     init(frame: CGRect, screen: NSScreen, level: NSWindow.Level, fullScreen: Bool,
          scene: OverlayScene, capacity: Int) {
@@ -127,14 +133,25 @@ final class OverlaySurface: NSObject, CAMetalDisplayLinkDelegate, @unchecked Sen
         }
         guard wasPaused, let link else { return }
         RenderThread.shared.async { [self] in
-            lastTimestamp = 0
+            frameLock.withLock { lastTimestamp = 0 }
             link.isPaused = false
         }
     }
 
     var isIdle: Bool { pausedLock.withLock { $0 } }
 
+    /// Main thread. Asks the scene while no frame is running.
+    func sceneWantsWake(cursorGlobal: CGPoint) -> Bool {
+        frameLock.withLock { scene.wantsWake(cursorGlobal: cursorGlobal) }
+    }
+
     func metalDisplayLink(_ link: CAMetalDisplayLink, needsUpdate update: CAMetalDisplayLink.Update) {
+        frameLock.lock()
+        defer { frameLock.unlock() }
+        if !reportedForeignThread, Thread.current !== RenderThread.shared {
+            reportedForeignThread = true
+            Self.log.notice("display link delivered a frame off the render thread")
+        }
         let now = update.targetPresentationTimestamp
         let dt = lastTimestamp == 0 ? 1 / maxFPS : Float(min(max(now - lastTimestamp, 0.001), 0.05))
         lastTimestamp = now

@@ -82,7 +82,11 @@ final class LightsScene: OverlayScene {
 
     func step(_ input: FrameInput, into batch: inout SpriteBatch) -> SceneActivity {
         let next = pick(input.world)
-        guard let nextRail = railFor(input.world) else { return .idle }
+        // The Dock frame comes from Accessibility and can be momentarily empty
+        // or garbage while the Dock animates; a zero-length rail has no direction.
+        guard let nextRail = railFor(input.world),
+              case let span = simd_distance(nextRail.start, nextRail.end), span >= 1, span.isFinite
+        else { return .idle }
         let railMoved = simd_distance(nextRail.start, rail.start) > 0.5 || simd_distance(nextRail.end, rail.end) > 0.5
             || nextRail.hang != rail.hang
         let geometryChanged = railMoved || bulbs.isEmpty || next.spacing != settings.spacing
