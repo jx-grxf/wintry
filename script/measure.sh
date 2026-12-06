@@ -18,7 +18,9 @@ CPU="$(top -l $(( SAMPLES + 1 )) -s 2 -pid "${PID}" -stats pid,cpu \
 
 FOOTPRINT="$(footprint "${PID}" 2>/dev/null | awk '/phys_footprint:/ { print $2, $3; exit }')"
 SURFACES="$(vmmap --summary "${PID}" 2>/dev/null | awk '$1 == "IOSurface" { print $3; exit }')"
-WAKEUPS="$(top -l 2 -s 2 -pid "${PID}" -stats pid,idlew | awk -v pid="${PID}" '$1 == pid { v = $2 } END { print v }')"
+# top reports idle wakeups as a running total; the rate is the difference over 4 s.
+WAKEUPS="$(top -l 2 -s 4 -pid "${PID}" -stats pid,idlew \
+    | awk -v pid="${PID}" '$1 == pid { gsub(/[^0-9]/, "", $2); v[++n] = $2 } END { if (n == 2) printf "%.0f", (v[2] - v[1]) / 4 }')"
 
 echo "Wintry ${PID} over ${SECONDS_TOTAL}s"
 echo "  CPU average:     ${CPU} %"
