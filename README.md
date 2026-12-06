@@ -11,7 +11,9 @@ Snow, string lights and fireworks for macOS and Windows 11. Free, open source, d
 ![Windows 11](https://img.shields.io/badge/Windows-11-0078D4)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-**[Download for macOS](https://github.com/jx-grxf/wintry/releases/latest/download/Wintry-0.2.3.dmg)** · **[Download for Windows 11 (x64)](https://github.com/jx-grxf/wintry/releases/latest/download/Wintry-0.2.3-win-x64-Setup.exe)** · [Windows 11 ARM64](https://github.com/jx-grxf/wintry/releases/latest/download/Wintry-0.2.3-win-arm64-Setup.exe) · [Windows docs](windows/README.md) · [All releases](https://github.com/jx-grxf/wintry/releases) · [Architecture](ARCHITECTURE.md) · [Report an issue](https://github.com/jx-grxf/wintry/issues/new)
+**[Download for macOS](https://github.com/jx-grxf/wintry/releases/latest/download/Wintry-0.2.3.dmg)** · **[Download for Windows 11](https://github.com/jx-grxf/wintry/releases/latest/download/Wintry-0.2.3-win-x64-Setup.exe)** · [Windows on ARM](https://github.com/jx-grxf/wintry/releases/latest/download/Wintry-0.2.3-win-arm64-Setup.exe)
+
+[Install](#install) · [Windows docs](windows/README.md) · [Architecture](ARCHITECTURE.md) · [All releases](https://github.com/jx-grxf/wintry/releases) · [Report an issue](https://github.com/jx-grxf/wintry/issues/new)
 
 </div>
 
@@ -23,6 +25,8 @@ Snow, string lights and fireworks for macOS and Windows 11. Free, open source, d
 </p>
 
 ## What it does
+
+Both versions share the same scenes. The list below describes the Mac; [on Windows](#on-windows-11) the lights hang along the top of each screen and the taskbar, and the tray icon by the clock takes the place of the menu bar panel.
 
 **Snow**
 - Flakes fall in depth: small and soft far away, larger crystals up front, a few out-of-focus flakes drifting past.
@@ -80,7 +84,19 @@ Snow, string lights and fireworks for macOS and Windows 11. Free, open source, d
   </tr>
 </table>
 
+## On Windows 11
+
+- Snow settles on windows and slides off when you drag them, as on the Mac.
+- String lights along the top of every screen and along the taskbar, secondary taskbars included.
+- Five pointer trails, fireworks from the tray and the midnight show on New Year's Eve.
+- Full-screen videos hide the effects on their own monitor only. Exclusive full-screen games pause everything.
+- Direct3D 11 with one instanced draw per overlay, the same scene code as the previews in Settings.
+
+Build steps, the debug log and the release workflow are in [windows/README.md](windows/README.md).
+
 ## Install
+
+### macOS
 
 1. Download [`Wintry-0.2.3.dmg`](https://github.com/jx-grxf/wintry/releases/latest/download/Wintry-0.2.3.dmg).
 2. Open it and drag Wintry into Applications.
@@ -88,19 +104,32 @@ Snow, string lights and fireworks for macOS and Windows 11. Free, open source, d
 
 Wintry is signed with a Developer ID and notarized by Apple. It lives in the menu bar: click the snowflake for the panel, the gear opens Settings. New versions arrive through the built-in updater.
 
+### Windows 11
+
+1. Download the installer for your PC: [`x64`](https://github.com/jx-grxf/wintry/releases/latest/download/Wintry-0.2.3-win-x64-Setup.exe) for most PCs, [`ARM64`](https://github.com/jx-grxf/wintry/releases/latest/download/Wintry-0.2.3-win-arm64-Setup.exe) for Snapdragon laptops and Windows on a Mac with Apple silicon.
+2. Run it. Windows shows **Windows protected your PC** because the installer isn't code-signed: click **More info**, then **Run anyway**.
+3. The welcome tour starts. Wintry then lives behind the snowflake by the clock; if it's hidden, open the **^** menu in the taskbar.
+
+If Edge blocks the download as not commonly downloaded, open the download's **…** menu, choose **Keep**, then **Keep anyway**. Wintry checks this repository's releases for updates; you can turn that off in Settings.
+
+> [!NOTE]
+> Microsoft's own signing service takes individual developers only from the US and Canada, and a classic certificate costs a few hundred euros a year. Until that changes, the Windows builds stay unsigned. Every release is built by [GitHub Actions](https://github.com/jx-grxf/wintry/actions/workflows/windows-release.yml) from the tagged source.
+
 ## Requirements
 
-- macOS 14 Sonoma or later. On macOS 26 the panel, the welcome and the app icon use Liquid Glass.
-- To build: Xcode 26 or later.
+- **macOS:** 14 Sonoma or later. On macOS 26 the panel, the welcome and the app icon use Liquid Glass. Building needs Xcode 26 or later.
+- **Windows:** Windows 11 on x64 or ARM64. The .NET runtime and Windows App SDK ship with the installer. Building needs the .NET 8 SDK on Windows.
 
 ## Keyboard shortcuts
 
-| Shortcut | Action |
-|---|---|
-| ⌃⌥⌘S | Snow on or off |
-| ⌃⌥⌘L | Lights on or off |
-| ⌃⌥⌘P | Pause everything |
-| ⌃⌥⌘F | Launch or stop fireworks |
+| macOS | Windows | Action |
+|---|---|---|
+| ⌃⌥⌘S | Ctrl+Alt+Win+S | Snow on or off |
+| ⌃⌥⌘L | Ctrl+Alt+Win+L | Lights on or off |
+| ⌃⌥⌘P | Ctrl+Alt+Win+P | Pause everything |
+| ⌃⌥⌘F | Ctrl+Alt+Win+F | Launch or stop fireworks |
+
+All of them can be changed in Settings. In a Windows VM on a Mac, the Mac version catches these keys first; quit it or pick other shortcuts in one of the two.
 
 ## Development
 
@@ -114,7 +143,7 @@ script/build-app.sh && open build/Wintry.app
 - `WINTRY_MAX_FPS=60` caps the frame rate, which helps when comparing power use.
 - `script/release.sh` builds the DMG, notarizes and staples it and writes the signed `appcast.xml`. It needs a Developer ID certificate, a `notarytool` keychain profile and the Sparkle key.
 
-How the overlays, the render thread and the window tracking fit together is described in [ARCHITECTURE.md](ARCHITECTURE.md).
+How the overlays, the render thread and the window tracking fit together is described in [ARCHITECTURE.md](ARCHITECTURE.md). The Windows app lives in [`windows/`](windows/README.md).
 
 ## License
 

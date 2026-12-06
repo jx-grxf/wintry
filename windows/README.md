@@ -6,19 +6,29 @@
 
 Snow, string lights and fireworks for the Windows 11 desktop.
 
-[Download](https://github.com/jx-grxf/wintry/releases) · [macOS version](../README.md) · [Report an issue](https://github.com/jx-grxf/wintry/issues/new)
+[Download (x64)](https://github.com/jx-grxf/wintry/releases/latest/download/Wintry-0.2.3-win-x64-Setup.exe) · [Download (ARM64)](https://github.com/jx-grxf/wintry/releases/latest/download/Wintry-0.2.3-win-arm64-Setup.exe) · [macOS version](../README.md) · [Report an issue](https://github.com/jx-grxf/wintry/issues/new)
 
 </div>
 
 ## Install
 
-On Windows 11, download the **win-x64** or **win-arm64** installer from a
-release that includes Windows assets. The portable ZIP contains the same app.
-Extract the whole ZIP and open `Wintry.exe`. The app and its runtime ship together. The Windows installers are unsigned.
+1. Download the **x64** installer for most PCs, or **ARM64** for Snapdragon
+   laptops and Windows on a Mac with Apple silicon.
+2. Run it. The installers aren't code-signed, so Windows shows
+   **Windows protected your PC**: click **More info**, then **Run anyway**.
+   If Edge holds the download back, open its **…** menu, choose **Keep**,
+   then **Keep anyway**.
+3. The welcome tour lets you pick what runs and set Wintry to start when you
+   sign in.
+
+Prefer no installer? The portable ZIP on each release holds the same app.
+Extract the whole ZIP and open `Wintry.exe`. The app and its runtime ship
+together.
 
 Click the snowflake by the clock to open Wintry. If it is out of sight, open
-the taskbar’s hidden icons menu. The welcome tour lets you pick what runs
-and set Wintry to start when you sign in.
+the taskbar’s hidden icons menu.
+
+## What it does
 
 - Move a window to slide the snow off its top edge. Shake the pointer to
   whip up a flurry.
@@ -41,6 +51,10 @@ for updates. You can turn off automatic checks in General or About.
 | Ctrl+Alt+Win+L | Turn top lights on or both strings off |
 | Ctrl+Alt+Win+P | Pause or resume |
 | Ctrl+Alt+Win+F | Launch or stop fireworks |
+
+In a Windows VM on a Mac, the Mac version of Wintry catches these keys first.
+To quit Wintry with the keyboard alone, press **Ctrl+Esc**, type
+`cmd`, press Enter and run `taskkill /f /im Wintry.exe`.
 
 ## Build and test
 
@@ -91,12 +105,21 @@ back to the bottom of the window stack.
 
 ## Release
 
-Push the `v` tag matching [VERSION](../VERSION) or run **Windows Release** for
-an existing tag. The workflow publishes x64 and ARM64, builds Velopack
-installers, creates portable ZIPs and attaches them to the shared GitHub
-release. Each architecture has its own update channel and feed. Attach the
-macOS DMG and appcast to the same tag. If the Windows workflow has already
-created the release, use `gh release upload` for the macOS files.
+Every release carries both platforms. The macOS updater and the README links
+read `releases/latest`, so a release without the DMG and `appcast.xml` breaks
+macOS downloads and updates.
+
+1. Bump [VERSION](../VERSION), commit and push to `main`, and wait for
+   **Windows CI**.
+2. Run `script/release.sh` on a Mac for the notarized DMG and `appcast.xml`.
+3. Create the release with the macOS files:
+   `gh release create vX.Y.Z dist/Wintry-X.Y.Z.dmg dist/appcast.xml --target main --title "Wintry X.Y.Z" --notes-file notes.md`.
+   The new tag starts **Windows Release**, which publishes x64 and ARM64,
+   builds Velopack installers and portable ZIPs and attaches them to the same
+   release. Each architecture has its own update channel and feed.
+
+To rebuild the Windows files for an existing tag, run **Windows Release** by
+hand with that tag.
 
 To package a local x64 publish with the same Velopack version from the `windows` directory:
 
