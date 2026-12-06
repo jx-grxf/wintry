@@ -27,7 +27,10 @@ final class OverlayManager {
                                                object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.screensChanged() }
         }
-        let wake: (NSEvent) -> Void = { [weak self] _ in
+        let tracker = windowTracker
+        let wake: (NSEvent) -> Void = { [weak self] event in
+            // A drag may be moving a window: watch the window list closely.
+            if event.type == .leftMouseDragged { tracker.hurry() }
             MainActor.assumeIsolated { self?.wakeSurfaces() }
         }
         if let global = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .rightMouseDragged], handler: wake) {
@@ -113,7 +116,8 @@ final class OverlayManager {
                                scene: SnowScene(frame: screen.frame,
                                                 menuBarHeight: screen.frame.maxY - screen.visibleFrame.maxY,
                                                 allowsWindowPiles: settings.snow.placement != .desktop),
-                               capacity: SnowScene.capacity)
+                               capacity: SnowScene.capacity,
+                               renderScale: max(1, screen.backingScaleFactor / 2))
             }
         }
     }

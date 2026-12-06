@@ -35,8 +35,15 @@ Paused surfaces wake from the main thread's mouse monitors when the pointer come
 
 ## Snow on windows
 
-`WindowTracker` scans the on-screen window list a few times per second and re-reads the
-windows it already knows by ID at 30 Hz, so a pile reacts as soon as its window starts moving.
+`WindowTracker` scans the on-screen window list twice per second. Each call is a round trip
+to WindowServer, so it switches to 30 Hz only while the mouse drags or the list keeps changing,
+and then re-reads the windows it already knows by ID; a pile reacts as soon as its window
+starts moving.
+
+Surfaces keep two drawables. Snow renders at half the Retina resolution, and a surface with
+nothing to draw shrinks its drawable to one pixel until it wakes, which returns its buffers.
+Any process that draws with Metal also carries about 75 MB of GPU driver memory after its
+first frame; `script/measure.sh` reports the total.
 For each window it keeps only the parts of the top edge that no window in front covers.
 Windows that touch the menu bar are skipped.
 

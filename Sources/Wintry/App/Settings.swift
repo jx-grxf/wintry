@@ -91,6 +91,27 @@ enum PowerMode: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+enum FrameRateLimit: String, Codable, CaseIterable, Identifiable {
+    case display, fps60, fps30
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .display: "Display maximum"
+        case .fps60: "60 Hz"
+        case .fps30: "30 Hz"
+        }
+    }
+
+    var fps: Float {
+        switch self {
+        case .display: .infinity
+        case .fps60: 60
+        case .fps30: 30
+        }
+    }
+}
+
 struct SnowSettings: Codable, Equatable {
     var enabled = true
     var amount = 0.3
@@ -144,6 +165,8 @@ struct WintrySettings: Codable, Equatable {
     var pointer = PointerSettings()
     var newYear = NewYearSettings()
     var powerSaving = PowerMode.onLowBattery
+    /// Snow falls smoothly at 60 Hz; 120 Hz doubles the work for little gain.
+    var frameRate = FrameRateLimit.fps60
     var showInFullScreenApps = false
 
     static let storageKey = "settings.v1"
@@ -231,6 +254,7 @@ extension WintrySettings {
         pointer = try c.decodeIfPresent(PointerSettings.self, forKey: .pointer) ?? d.pointer
         newYear = try c.decodeIfPresent(NewYearSettings.self, forKey: .newYear) ?? d.newYear
         powerSaving = try c.decodeIfPresent(PowerMode.self, forKey: .powerSaving) ?? d.powerSaving
+        frameRate = try c.decodeIfPresent(FrameRateLimit.self, forKey: .frameRate) ?? d.frameRate
         showInFullScreenApps = try c.decodeIfPresent(Bool.self, forKey: .showInFullScreenApps) ?? d.showInFullScreenApps
     }
 }

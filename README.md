@@ -52,8 +52,9 @@ Snow, string lights and fireworks for the Mac desktop. Free, open source, drawn 
 
 **Light on the machine**
 - One Metal draw call per overlay. Simulation and drawing run on their own thread, never on the main thread.
-- The frame rate follows the display (up to 120 or 144 Hz) and drops when nothing moves. Steady lights draw once and stop.
-- Power saving halves the snow and caps at 60 Hz on battery or in Low Power Mode.
+- Overlays run at 60 Hz by default; Settings offers the display maximum (120 or 144 Hz) or 30 Hz. The rate drops when nothing moves, and steady lights draw once and stop.
+- Power saving halves the snow and caps at 30 Hz on battery or in Low Power Mode.
+- Snow renders at half the Retina resolution. Overlays with nothing to draw give their buffers back.
 - Everything pauses while the displays sleep.
 
 **Privacy**

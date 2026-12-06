@@ -1,20 +1,25 @@
 import CoreGraphics
 import Foundation
+import os
 
 /// Finds the top edges snow can settle on, without Accessibility permission.
 ///
-/// Two rates: a full on-screen scan a few times per second finds new, closed
-/// and re-stacked windows; between scans only windows that carry snow are
-/// re-read by ID, which is cheap enough to do at 30 Hz so a pile reacts the
-/// moment its window is dragged.
+/// Every window-list call is a round trip to WindowServer, so the tracker
+/// idles at 2 Hz with full scans. A mouse drag or a change it sees switches it
+/// to 30 Hz: windows that carry snow are re-read by ID, with a full scan every
+/// eighth tick, so a pile reacts the moment its window is dragged.
 final class WindowTracker: @unchecked Sendable {
     private let queue = DispatchQueue(label: "wintry.windows", qos: .utility)
     private var timer: DispatchSourceTimer?
     private var tick = 0
     private var last: [TrackedWindow] = []
     private let ownPID = getpid()
+    private var isFast = true
+    /// Uptime until which the tracker stays fast. Written from any thread.
+    private let fastUntil = OSAllocatedUnfairLock(initialState: 0.0)
 
-    private static let fastHz = 30
+    private static let fastInterval: DispatchTimeInterval = .milliseconds(33)
+    private static let slowInterval: DispatchTimeInterval = .milliseconds(500)
     private static let fullScanEvery = 8
     /// How far above a top edge snow can reach; windows in front covering this
     /// band hide that part of the pile.
@@ -24,11 +29,31 @@ final class WindowTracker: @unchecked Sendable {
         queue.async { [self] in
             guard timer == nil else { return }
             let t = DispatchSource.makeTimerSource(queue: queue)
-            t.schedule(deadline: .now(), repeating: .milliseconds(1000 / Self.fastHz), leeway: .milliseconds(4))
+            t.schedule(deadline: .now(), repeating: Self.fastInterval, leeway: .milliseconds(4))
             t.setEventHandler { [weak self] in self?.poll() }
             timer = t
+            isFast = true
             t.resume()
         }
+    }
+
+    /// Any thread. Called while the mouse drags.
+    func hurry() {
+        let now = ProcessInfo.processInfo.systemUptime
+        let wasSlow = fastUntil.withLock { until in
+            let slow = until < now
+            until = now + 1
+            return slow
+        }
+        if wasSlow { queue.async { [self] in setFast(true) } }
+    }
+
+    private func setFast(_ fast: Bool) {
+        guard fast != isFast, let timer else { return }
+        isFast = fast
+        let interval = fast ? Self.fastInterval : Self.slowInterval
+        timer.schedule(deadline: .now() + interval, repeating: interval,
+                       leeway: fast ? .milliseconds(4) : .milliseconds(100))
     }
 
     func stop() {
@@ -48,11 +73,14 @@ final class WindowTracker: @unchecked Sendable {
         let height = SharedState.shared.read().primaryScreenHeight
         guard height > 0 else { return }
         let windows: [TrackedWindow]
-        if tick % Self.fullScanEvery == 0 || last.isEmpty {
+        if !isFast || tick % Self.fullScanEvery == 0 || last.isEmpty {
             windows = fullScan(primaryHeight: height)
         } else {
             windows = refresh(primaryHeight: height)
         }
+        let now = ProcessInfo.processInfo.systemUptime
+        if windows != last { fastUntil.withLock { $0 = max($0, now + 0.6) } }
+        setFast(fastUntil.withLock { $0 } > now)
         guard windows != last else { return }
         last = windows
         SharedState.shared.update {

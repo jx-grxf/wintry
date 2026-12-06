@@ -59,7 +59,11 @@ final class OverlaySurface: NSObject, CAMetalDisplayLinkDelegate, @unchecked Sen
     private let maxFPS: Float
     private var buffers: [MTLBuffer] = []
     private var bufferIndex = 0
-    private let inFlight = DispatchSemaphore(value: 3)
+    private let inFlight = DispatchSemaphore(value: 2)
+    private let fullDrawableSize: CGSize
+    /// A surface with nothing to show shrinks its drawables to one pixel, so
+    /// the full-screen buffers go back to the system until it wakes.
+    private var drawablesReleased = false
     private var batch: SpriteBatch
     private var lastTimestamp: CFTimeInterval = 0
     private var lastSpriteCount = 0
@@ -75,8 +79,10 @@ final class OverlaySurface: NSObject, CAMetalDisplayLinkDelegate, @unchecked Sen
     private var reportedForeignThread = false
     private static let log = Logger(subsystem: "me.johannesgrof.wintry", category: "render")
 
+    /// `renderScale` below the screen's backing scale trades sharpness for
+    /// memory and GPU time (soft snow does not need Retina pixels).
     init(frame: CGRect, screen: NSScreen, level: NSWindow.Level, fullScreen: Bool,
-         scene: OverlayScene, capacity: Int) {
+         scene: OverlayScene, capacity: Int, renderScale: CGFloat? = nil) {
         self.frame = frame
         self.scene = scene
         self.window = OverlayWindow(frame: frame, level: level, fullScreen: fullScreen)
@@ -84,6 +90,8 @@ final class OverlaySurface: NSObject, CAMetalDisplayLinkDelegate, @unchecked Sen
         let override = ProcessInfo.processInfo.environment["WINTRY_MAX_FPS"].flatMap(Float.init)
         self.maxFPS = min(screenMax, override ?? screenMax)
         self.batch = SpriteBatch(capacity: capacity)
+        let scale = min(renderScale ?? screen.backingScaleFactor, screen.backingScaleFactor)
+        self.fullDrawableSize = CGSize(width: frame.width * scale, height: frame.height * scale)
         super.init()
 
         let device = MetalContext.shared.device
@@ -91,10 +99,9 @@ final class OverlaySurface: NSObject, CAMetalDisplayLinkDelegate, @unchecked Sen
         metalLayer.pixelFormat = .bgra8Unorm
         metalLayer.isOpaque = false
         metalLayer.framebufferOnly = true
-        metalLayer.maximumDrawableCount = 3
-        metalLayer.contentsScale = screen.backingScaleFactor
-        metalLayer.drawableSize = CGSize(width: frame.width * screen.backingScaleFactor,
-                                         height: frame.height * screen.backingScaleFactor)
+        metalLayer.maximumDrawableCount = 2
+        metalLayer.contentsScale = scale
+        metalLayer.drawableSize = fullDrawableSize
         metalLayer.allowsNextDrawableTimeout = false
 
         let view = NSView(frame: CGRect(origin: .zero, size: frame.size))
@@ -103,7 +110,7 @@ final class OverlaySurface: NSObject, CAMetalDisplayLinkDelegate, @unchecked Sen
         window.contentView = view
 
         let length = MemoryLayout<Sprite>.stride * capacity
-        buffers = (0..<3).map { _ in device.makeBuffer(length: length, options: .storageModeShared)! }
+        buffers = (0..<2).map { _ in device.makeBuffer(length: length, options: .storageModeShared)! }
     }
 
     func start() {
@@ -133,7 +140,13 @@ final class OverlaySurface: NSObject, CAMetalDisplayLinkDelegate, @unchecked Sen
         }
         guard wasPaused, let link else { return }
         RenderThread.shared.async { [self] in
-            frameLock.withLock { lastTimestamp = 0 }
+            frameLock.withLock {
+                lastTimestamp = 0
+                if drawablesReleased {
+                    metalLayer.drawableSize = fullDrawableSize
+                    drawablesReleased = false
+                }
+            }
             link.isPaused = false
         }
     }
@@ -169,7 +182,7 @@ final class OverlaySurface: NSObject, CAMetalDisplayLinkDelegate, @unchecked Sen
         let input = FrameInput(dt: dt, time: now - startTime, world: world,
                                cursor: cursor, cursorVelocity: smoothedVelocity)
         let next = scene.step(input, into: &batch)
-        applyActivity(next, link: link, saving: world.power.saving)
+        applyActivity(next, link: link, world: world)
 
         let count = batch.sprites.count
         if count == 0 && lastSpriteCount == 0 { return }
@@ -177,8 +190,9 @@ final class OverlaySurface: NSObject, CAMetalDisplayLinkDelegate, @unchecked Sen
         draw(drawable: update.drawable, count: count)
     }
 
-    private func applyActivity(_ next: SceneActivity, link: CAMetalDisplayLink, saving: Bool) {
-        let cap: Float = saving ? min(60, maxFPS) : maxFPS
+    private func applyActivity(_ next: SceneActivity, link: CAMetalDisplayLink, world: WorldSnapshot) {
+        var cap = min(maxFPS, world.settings.frameRate.fps)
+        if world.power.saving { cap = min(cap, 30) }
         let range: CAFrameRateRange
         switch next {
         case .animating:
@@ -192,7 +206,11 @@ final class OverlaySurface: NSObject, CAMetalDisplayLinkDelegate, @unchecked Sen
             return
         case .idle:
             // Draw one more (empty) frame so the last image is cleared, then pause.
-            if lastSpriteCount == 0 { pause(link) }
+            if lastSpriteCount == 0 {
+                pause(link)
+                metalLayer.drawableSize = CGSize(width: 1, height: 1)
+                drawablesReleased = true
+            }
             activity = next
             return
         }
