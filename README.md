@@ -11,7 +11,7 @@ Snow, string lights and fireworks for macOS and Windows 11. Free, open source, d
 ![Windows 11](https://img.shields.io/badge/Windows-11-0078D4)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-**[Download for macOS](https://github.com/jx-grxf/wintry/releases/latest/download/Wintry-0.2.2.dmg)** · **[Download for Windows 11 (x64)](https://github.com/jx-grxf/wintry/releases/latest/download/Wintry-0.2.2-win-x64-Setup.exe)** · [Windows 11 ARM64](https://github.com/jx-grxf/wintry/releases/latest/download/Wintry-0.2.2-win-arm64-Setup.exe) · [Windows docs](windows/README.md) · [All releases](https://github.com/jx-grxf/wintry/releases) · [Architecture](ARCHITECTURE.md) · [Report an issue](https://github.com/jx-grxf/wintry/issues/new)
+**[Download for macOS](https://github.com/jx-grxf/wintry/releases/latest/download/Wintry-0.2.3.dmg)** · **[Download for Windows 11 (x64)](https://github.com/jx-grxf/wintry/releases/latest/download/Wintry-0.2.3-win-x64-Setup.exe)** · [Windows 11 ARM64](https://github.com/jx-grxf/wintry/releases/latest/download/Wintry-0.2.3-win-arm64-Setup.exe) · [Windows docs](windows/README.md) · [All releases](https://github.com/jx-grxf/wintry/releases) · [Architecture](ARCHITECTURE.md) · [Report an issue](https://github.com/jx-grxf/wintry/issues/new)
 
 </div>
 
@@ -82,7 +82,7 @@ Snow, string lights and fireworks for macOS and Windows 11. Free, open source, d
 
 ## Install
 
-1. Download [`Wintry-0.2.2.dmg`](https://github.com/jx-grxf/wintry/releases/latest/download/Wintry-0.2.2.dmg).
+1. Download [`Wintry-0.2.3.dmg`](https://github.com/jx-grxf/wintry/releases/latest/download/Wintry-0.2.3.dmg).
 2. Open it and drag Wintry into Applications.
 3. Open Wintry. A short welcome lets you pick what to turn on.
 
