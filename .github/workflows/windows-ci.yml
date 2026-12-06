@@ -43,7 +43,7 @@ jobs:
           $publish = (New-Item -ItemType Directory -Force "artifacts/ci").FullName
           msbuild Wintry/Wintry.csproj /t:Restore,Publish /p:Configuration=Release /p:Platform=x64 /p:RuntimeIdentifier=win-x64 /p:SelfContained=true /p:RestoreLockedMode=true "-p:PublishDir=$publish/"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          foreach ($file in 'Wintry.exe', 'hostfxr.dll', 'Microsoft.UI.Xaml.dll', 'Microsoft.UI.Xaml.Controls.pri', 'resources.pri', 'Assets/Wintry.ico') {
+          foreach ($file in 'Wintry.exe', 'hostfxr.dll', 'Microsoft.UI.Xaml.dll', 'Microsoft.UI.Xaml.Controls.pri', 'Wintry.pri', 'Assets/Wintry.ico') {
             if (!(Test-Path "$publish/$file")) { throw "Publish is missing $file" }
           }
       - name: Smoke test launch

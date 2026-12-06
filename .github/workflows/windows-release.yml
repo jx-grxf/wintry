@@ -61,7 +61,7 @@ jobs:
           $release = (New-Item -ItemType Directory -Force "artifacts/$env:RID/release").FullName
           msbuild Wintry/Wintry.csproj /t:Restore,Publish /p:Configuration=Release /p:Platform=$env:BUILD_PLATFORM /p:RuntimeIdentifier=$env:RID /p:SelfContained=true /p:RestoreLockedMode=true "-p:PublishDir=$publish/"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          foreach ($file in 'Wintry.exe', 'hostfxr.dll', 'Microsoft.UI.Xaml.dll', 'Microsoft.UI.Xaml.Controls.pri', 'resources.pri', 'Assets/Wintry.ico') {
+          foreach ($file in 'Wintry.exe', 'hostfxr.dll', 'Microsoft.UI.Xaml.dll', 'Microsoft.UI.Xaml.Controls.pri', 'Wintry.pri', 'Assets/Wintry.ico') {
             if (!(Test-Path "$publish/$file")) { throw "Publish is missing $file" }
           }
           dotnet tool install vpk --version 1.2.161 --tool-path "$env:RUNNER_TEMP/velopack"
