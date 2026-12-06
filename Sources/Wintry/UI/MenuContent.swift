@@ -1,9 +1,35 @@
 import SwiftUI
 
+enum MenuFeature: String, CaseIterable, Identifiable {
+    case snow, menuBarLights, dockLights, pointer
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .snow: "Snow"
+        case .menuBarLights: "Menu Bar Lights"
+        case .dockLights: "Dock Lights"
+        case .pointer: "Pointer"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .snow: "snowflake"
+        case .menuBarLights: "lightbulb.2"
+        case .dockLights: "dock.rectangle"
+        case .pointer: "sparkles"
+        }
+    }
+}
+
 struct MenuContent: View {
     @Bindable var model: AppModel
     @Environment(\.openSettings) private var openSettings
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("menu.selected") private var selected = MenuFeature.snow
+    private let monitor = ResourceMonitor.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -12,84 +38,41 @@ struct MenuContent: View {
                 .padding(.top, 14)
                 .padding(.bottom, 12)
 
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                FeatureTile(title: "Snow", symbol: "snowflake", isOn: $model.settings.snow.enabled)
-                FeatureTile(title: "Menu Bar Lights", symbol: "lightbulb.2", isOn: $model.settings.menuBarLights.enabled)
-                FeatureTile(title: "Dock Lights", symbol: "dock.rectangle", isOn: dockLights,
-                            note: model.settings.dockLights.enabled && !dockAccess ? "Needs access" : nil)
-                FeatureTile(title: "Pointer", symbol: "sparkles", isOn: $model.settings.pointer.enabled)
+            VStack(spacing: 8) {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                    ForEach(MenuFeature.allCases) { feature in
+                        FeatureTile(feature: feature, isOn: binding(for: feature), value: value(for: feature),
+                                    warning: warning(for: feature), isSelected: selected == feature) {
+                            selected = feature
+                        }
+                    }
+                }
+                .glassGroup(spacing: 8)
+
+                QuickControls(feature: selected, settings: $model.settings)
+                    .disabled(!binding(for: selected).wrappedValue)
+                    .padding(12)
+                    .frame(maxWidth: .infinity, minHeight: 118, alignment: .topLeading)
+                    .cardBackground(radius: 14)
+                    .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: selected)
+
+                NewYearRow(model: model)
             }
-            .glassGroup(spacing: 8)
             .padding(.horizontal, 12)
+            .padding(.bottom, 12)
             .disabled(model.isPaused)
             .opacity(model.isPaused ? 0.45 : 1)
 
-            NewYearRow(model: model)
-                .padding(.horizontal, 12)
-                .padding(.top, 8)
-
-            VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Snowfall").font(.caption).foregroundStyle(.secondary)
-                    Slider(value: $model.settings.snow.amount, in: 0...1) {
-                        EmptyView()
-                    } minimumValueLabel: {
-                        Image(systemName: "snowflake").imageScale(.small).foregroundStyle(.secondary)
-                    } maximumValueLabel: {
-                        Image(systemName: "cloud.snow.fill").imageScale(.small).foregroundStyle(.secondary)
-                    }
-                    .disabled(!model.settings.snow.enabled || model.isPaused)
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Light colours").font(.caption).foregroundStyle(.secondary)
-                    PaletteRow(selection: palette)
-                }
-                .disabled(model.isPaused)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 14)
-
             Divider()
 
-            HStack(spacing: 4) {
-                Toggle(isOn: $model.isPaused) {
-                    Label(model.isPaused ? "Paused" : "Pause", systemImage: model.isPaused ? "play.fill" : "pause.fill")
-                }
-                .toggleStyle(.button)
-                .buttonStyle(.borderless)
-                .help("Hide everything without changing your settings")
-
-                Spacer()
-
-                Button {
-                    dismiss()
-                    SettingsPresenter.willOpen()
-                    openSettings()
-                    SettingsPresenter.bringToFront()
-                } label: {
-                    Image(systemName: "gearshape")
-                }
-                .buttonStyle(.borderless)
-                .help("Settings")
-                .accessibilityLabel("Settings")
-                .keyboardShortcut(",")
-
-                Button {
-                    NSApp.terminate(nil)
-                } label: {
-                    Image(systemName: "power")
-                }
-                .buttonStyle(.borderless)
-                .help("Quit Wintry")
-                .accessibilityLabel("Quit Wintry")
-                .keyboardShortcut("q")
-            }
-            .font(.callout)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            footer
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
         }
-        .frame(width: 340)
+        .frame(width: 360)
         .background(MenuBarSnap())
+        .onAppear { monitor.begin() }
+        .onDisappear { monitor.end() }
     }
 
     private var header: some View {
@@ -105,6 +88,52 @@ struct MenuContent: View {
         }
     }
 
+    private var footer: some View {
+        HStack(spacing: 4) {
+            Toggle(isOn: $model.isPaused) {
+                Label(model.isPaused ? "Paused" : "Pause", systemImage: model.isPaused ? "play.fill" : "pause.fill")
+            }
+            .toggleStyle(.button)
+            .buttonStyle(.borderless)
+            .help("Hide everything without changing your settings")
+
+            Spacer()
+
+            if let usage = monitor.usage {
+                Text("\(usage.frameRate) Hz · \(usage.cpuText) · \(usage.memoryText)")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .help("Frame rate, CPU and memory Wintry uses right now")
+                    .accessibilityLabel("\(usage.frameRate) hertz, \(usage.cpuText) CPU, \(usage.memoryText) memory")
+                    .padding(.trailing, 6)
+            }
+
+            Button {
+                dismiss()
+                SettingsPresenter.willOpen()
+                openSettings()
+                SettingsPresenter.bringToFront()
+            } label: {
+                Image(systemName: "gearshape")
+            }
+            .buttonStyle(.borderless)
+            .help("Settings")
+            .accessibilityLabel("Settings")
+            .keyboardShortcut(",")
+
+            Button {
+                NSApp.terminate(nil)
+            } label: {
+                Image(systemName: "power")
+            }
+            .buttonStyle(.borderless)
+            .help("Quit Wintry")
+            .accessibilityLabel("Quit Wintry")
+            .keyboardShortcut("q")
+        }
+        .font(.callout)
+    }
+
     private var status: String {
         if model.isPaused { return "Paused" }
         let s = model.settings
@@ -116,72 +145,105 @@ struct MenuContent: View {
         return parts.isEmpty ? "Everything is off" : parts.joined(separator: " · ")
     }
 
-    private var dockAccess: Bool { model.dockAccessGranted }
-
-    private var dockLights: Binding<Bool> {
-        Binding {
-            model.settings.dockLights.enabled
-        } set: { on in
-            model.settings.dockLights.enabled = on
-            if on && !DockLocator.isTrusted {
-                DockLocator.requestAccess()
-                DockLocator.openAccessibilitySettings()
+    private func binding(for feature: MenuFeature) -> Binding<Bool> {
+        switch feature {
+        case .snow: $model.settings.snow.enabled
+        case .menuBarLights: $model.settings.menuBarLights.enabled
+        case .pointer: $model.settings.pointer.enabled
+        case .dockLights:
+            Binding {
+                model.settings.dockLights.enabled
+            } set: { on in
+                model.settings.dockLights.enabled = on
+                if on && !DockLocator.isTrusted {
+                    DockLocator.requestAccess()
+                    DockLocator.openAccessibilitySettings()
+                }
             }
         }
     }
 
-    /// One palette for both strings from the menu; Settings can still set them apart.
-    private var palette: Binding<LightPalette> {
-        Binding {
-            model.settings.menuBarLights.palette
-        } set: { value in
-            model.settings.menuBarLights.palette = value
-            model.settings.dockLights.palette = value
+    private func value(for feature: MenuFeature) -> String {
+        let s = model.settings
+        guard binding(for: feature).wrappedValue else { return "Off" }
+        switch feature {
+        case .snow:
+            return SnowPreset.allCases.first { $0.matches(s.snow) }?.title
+                ?? (s.snow.amount < 0.2 ? "Light" : s.snow.amount < 0.55 ? "Moderate" : "Heavy")
+        case .menuBarLights: return s.menuBarLights.pattern.title
+        case .dockLights: return s.dockLights.pattern.title
+        case .pointer: return s.pointer.effect.title
         }
+    }
+
+    private func warning(for feature: MenuFeature) -> String? {
+        feature == .dockLights && model.settings.dockLights.enabled && !model.dockAccessGranted ? "Needs access" : nil
     }
 }
 
+/// Click the symbol to switch a feature; click the tile to show its controls
+/// below, as in Control Center.
 private struct FeatureTile: View {
-    let title: String
-    let symbol: String
+    let feature: MenuFeature
     @Binding var isOn: Bool
-    var note: String?
+    let value: String
+    let warning: String?
+    let isSelected: Bool
+    let select: () -> Void
     @State private var hovering = false
 
     var body: some View {
-        Button {
-            isOn.toggle()
-        } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                Image(systemName: symbol)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(isOn ? Color.white : Color.secondary)
-                    .frame(width: 28, height: 28)
-                    .background(isOn ? Color.accentColor : Color.primary.opacity(0.08), in: .circle)
+        ZStack(alignment: .topLeading) {
+            Button(action: select) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.callout.weight(.medium)).lineLimit(1)
-                    if let note {
-                        Label(note, systemImage: "exclamationmark.triangle.fill")
+                    Spacer().frame(height: 36)
+                    Text(feature.title).font(.callout.weight(.medium)).lineLimit(1)
+                    if let warning {
+                        Label(warning, systemImage: "exclamationmark.triangle.fill")
                             .font(.caption)
                             .foregroundStyle(.orange)
-                            .labelStyle(.titleAndIcon)
                     } else {
-                        Text(isOn ? "On" : "Off").font(.caption).foregroundStyle(.secondary)
+                        Text(value).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(10)
+                .contentShape(.rect(cornerRadius: 14, style: .continuous))
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(feature.title) controls")
+            .accessibilityValue(warning ?? value)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+
+            Button {
+                isOn.toggle()
+                if isOn { select() }
+            } label: {
+                Image(systemName: feature.symbol)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(isOn ? Color.white : Color.secondary)
+                    .frame(width: 30, height: 30)
+                    .background(isOn ? Color.accentColor : Color.primary.opacity(0.08), in: .circle)
+                    .contentShape(.circle)
+            }
+            .buttonStyle(.plain)
             .padding(10)
-            .modifier(TileBackground(isOn: isOn, hovering: hovering))
-            .contentShape(.rect(cornerRadius: 14, style: .continuous))
+            .help(isOn ? "Turn \(feature.title) off" : "Turn \(feature.title) on")
+            .accessibilityLabel(feature.title)
+            .accessibilityValue(isOn ? "On" : "Off")
+            .accessibilityAddTraits(.isToggle)
         }
-        .buttonStyle(.plain)
+        // Inside the glass: Liquid Glass draws over overlays added after it.
+        // Neutral, so it shows on the accent-tinted tile of a feature that is on.
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(isSelected ? Color.primary.opacity(0.55) : .clear, lineWidth: 1.5)
+        }
+        .modifier(TileBackground(isOn: isOn, hovering: hovering))
         .onHover { hovering = $0 }
         .animation(.snappy(duration: 0.16), value: hovering)
         .animation(.snappy(duration: 0.2), value: isOn)
-        .accessibilityLabel(title)
-        .accessibilityValue(note ?? (isOn ? "On" : "Off"))
-        .accessibilityAddTraits(.isToggle)
+        .animation(.snappy(duration: 0.16), value: isSelected)
     }
 }
 
@@ -196,6 +258,95 @@ private struct TileBackground: ViewModifier {
         } else {
             content.background(Color.primary.opacity(hovering ? 0.09 : 0.05),
                                in: .rect(cornerRadius: 14, style: .continuous))
+        }
+    }
+}
+
+/// The few controls people reach for most, for the selected tile.
+private struct QuickControls: View {
+    let feature: MenuFeature
+    @Binding var settings: WintrySettings
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            switch feature {
+            case .snow: snow
+            case .menuBarLights: lights($settings.menuBarLights)
+            case .dockLights: lights($settings.dockLights)
+            case .pointer: pointer
+            }
+        }
+        .font(.callout)
+        .transition(.opacity)
+        .id(feature)
+    }
+
+    private var snowPreset: Binding<SnowPreset?> {
+        Binding {
+            SnowPreset.allCases.first { $0.matches(settings.snow) }
+        } set: { preset in
+            guard let v = preset?.values else { return }
+            settings.snow.amount = v.amount
+            settings.snow.flakeSize = v.size
+            settings.snow.fallSpeed = v.speed
+            settings.snow.wind = v.wind
+        }
+    }
+
+    @ViewBuilder private var snow: some View {
+        Picker("Preset", selection: snowPreset) {
+            ForEach(SnowPreset.allCases) { Text($0.title).tag(Optional($0)) }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        QuickSlider(title: "Amount", value: $settings.snow.amount, low: "snowflake", high: "cloud.snow.fill")
+        QuickSlider(title: "Wind", value: $settings.snow.wind, range: -1...1, low: "arrow.left", high: "arrow.right")
+    }
+
+    @ViewBuilder private func lights(_ lights: Binding<LightSettings>) -> some View {
+        HStack(spacing: 8) {
+            Picker("Style", selection: lights.style) {
+                ForEach(LightStyle.allCases) { Text($0.title).tag($0) }
+            }
+            Picker("Pattern", selection: lights.pattern) {
+                ForEach(LightPattern.allCases) { Text($0.title).tag($0) }
+            }
+        }
+        .labelsHidden()
+        .pickerStyle(.menu)
+        PaletteRow(selection: lights.palette)
+        QuickSlider(title: "Brightness", value: lights.opacity, range: 0.2...1, low: "sun.min", high: "sun.max")
+    }
+
+    @ViewBuilder private var pointer: some View {
+        Picker("Effect", selection: $settings.pointer.effect) {
+            ForEach(PointerEffect.allCases) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.menu)
+        .labelsHidden()
+        .fixedSize()
+        QuickSlider(title: "Intensity", value: $settings.pointer.intensity, low: "sparkle", high: "sparkles")
+    }
+}
+
+private struct QuickSlider: View {
+    let title: String
+    @Binding var value: Double
+    var range: ClosedRange<Double> = 0...1
+    let low: String
+    let high: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title).foregroundStyle(.secondary).frame(width: 72, alignment: .leading)
+            Slider(value: $value, in: range) {
+                Text(title)
+            } minimumValueLabel: {
+                Image(systemName: low).imageScale(.small).foregroundStyle(.secondary)
+            } maximumValueLabel: {
+                Image(systemName: high).imageScale(.small).foregroundStyle(.secondary)
+            }
+            .labelsHidden()
         }
     }
 }

@@ -293,7 +293,7 @@ private struct GeneralPane: View {
 
 // MARK: - Snow
 
-private enum SnowPreset: String, CaseIterable, Identifiable {
+enum SnowPreset: String, CaseIterable, Identifiable {
     case flurries, snowfall, blizzard
     var id: String { rawValue }
 
