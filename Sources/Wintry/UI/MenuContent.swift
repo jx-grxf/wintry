@@ -19,9 +19,14 @@ struct MenuContent: View {
                             note: model.settings.dockLights.enabled && !dockAccess ? "Needs access" : nil)
                 FeatureTile(title: "Pointer", symbol: "sparkles", isOn: $model.settings.pointer.enabled)
             }
+            .glassGroup(spacing: 8)
             .padding(.horizontal, 12)
             .disabled(model.isPaused)
             .opacity(model.isPaused ? 0.45 : 1)
+
+            NewYearRow(model: model)
+                .padding(.horizontal, 12)
+                .padding(.top, 8)
 
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -83,7 +88,8 @@ struct MenuContent: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
         }
-        .frame(width: 320)
+        .frame(width: 340)
+        .background(MenuBarSnap())
     }
 
     private var header: some View {
@@ -166,8 +172,8 @@ private struct FeatureTile: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(10)
-            .background(Color.primary.opacity(hovering ? 0.09 : 0.05), in: .rect(cornerRadius: 11, style: .continuous))
-            .contentShape(.rect(cornerRadius: 11, style: .continuous))
+            .modifier(TileBackground(isOn: isOn, hovering: hovering))
+            .contentShape(.rect(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
@@ -176,5 +182,117 @@ private struct FeatureTile: View {
         .accessibilityLabel(title)
         .accessibilityValue(note ?? (isOn ? "On" : "Off"))
         .accessibilityAddTraits(.isToggle)
+    }
+}
+
+private struct TileBackground: ViewModifier {
+    let isOn: Bool
+    let hovering: Bool
+
+    func body(content: Content) -> some View {
+        if #available(macOS 26, *) {
+            content.glassEffect(.regular.tint(isOn ? Color.accentColor.opacity(0.22) : nil).interactive(),
+                                in: .rect(cornerRadius: 14, style: .continuous))
+        } else {
+            content.background(Color.primary.opacity(hovering ? 0.09 : 0.05),
+                               in: .rect(cornerRadius: 14, style: .continuous))
+        }
+    }
+}
+
+/// Launches fireworks any time; counts down to midnight on New Year's Eve.
+private struct NewYearRow: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            HStack(spacing: 10) {
+                Image(systemName: "fireworks")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(.white)
+                    .frame(width: 28, height: 28)
+                    .background(Color.pink.gradient, in: .circle)
+                VStack(alignment: .leading, spacing: 1) {
+                    title(at: context.date)
+                    Text(subtitle(at: context.date)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                if model.isShowingFireworks {
+                    Button("Stop") { model.stopFireworks() }
+                        .glassButton()
+                } else {
+                    Button("Launch") { model.launchFireworks(duration: 30) }
+                        .glassButton()
+                        .help("A 30-second show over every screen")
+                }
+            }
+            .padding(10)
+            .cardBackground(radius: 14)
+        }
+    }
+
+    @ViewBuilder
+    private func title(at now: Date) -> some View {
+        if model.settings.newYear.showCountdown, let target = NewYear.countdownTarget(now: now) {
+            Text(Self.countdown(target.timeIntervalSince(now)))
+                .font(.callout.weight(.semibold).monospacedDigit())
+                .contentTransition(.numericText(countsDown: true))
+                .accessibilityLabel("\(Self.countdown(target.timeIntervalSince(now))) until midnight")
+        } else if NewYear.isCelebrating(now: now) {
+            Text("Happy New Year \(String(NewYear.year(of: now)))!").font(.callout.weight(.medium))
+        } else {
+            Text("Fireworks").font(.callout.weight(.medium))
+        }
+    }
+
+    private func subtitle(at now: Date) -> String {
+        if model.isShowingFireworks { return "Show is running" }
+        if model.settings.newYear.showCountdown, let target = NewYear.countdownTarget(now: now) {
+            return "until \(String(NewYear.year(of: target)))"
+                + (model.settings.newYear.fireworksAtMidnight ? ", then fireworks" : "")
+        }
+        return model.settings.newYear.fireworksAtMidnight ? "Automatic at midnight, Dec 31" : "Launch a show any time"
+    }
+
+    static func countdown(_ seconds: TimeInterval) -> String {
+        let total = max(0, Int(seconds.rounded(.up)))
+        return String(format: "%02d:%02d:%02d", total / 3600, total % 3600 / 60, total % 60)
+    }
+}
+
+/// macOS leaves a gap between the menu bar and a MenuBarExtra window, which
+/// shows the light string through it. This pulls the panel up to the menu bar.
+struct MenuBarSnap: NSViewRepresentable {
+    func makeNSView(context: Context) -> SnapView { SnapView() }
+    func updateNSView(_ nsView: SnapView, context: Context) {}
+
+    final class SnapView: NSView {
+        private var observers: [NSObjectProtocol] = []
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            observers.forEach(NotificationCenter.default.removeObserver)
+            observers = []
+            guard let window else { return }
+            snap(window)
+            for name in [NSWindow.didBecomeKeyNotification, NSWindow.didMoveNotification, NSWindow.didResizeNotification] {
+                observers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        guard let window = self?.window else { return }
+                        self?.snap(window)
+                    }
+                })
+            }
+        }
+
+        private func snap(_ window: NSWindow) {
+            guard let screen = window.screen ?? NSScreen.main else { return }
+            let menuBarBottom = screen.visibleFrame.maxY
+            // An auto-hidden menu bar reports no height; leave those alone.
+            guard menuBarBottom < screen.frame.maxY - 1 else { return }
+            let top = menuBarBottom - 1
+            guard abs(window.frame.maxY - top) > 0.5 else { return }
+            window.setFrameTopLeftPoint(NSPoint(x: window.frame.minX, y: top))
+        }
     }
 }

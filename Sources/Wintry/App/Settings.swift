@@ -39,12 +39,14 @@ enum LightPalette: String, Codable, CaseIterable, Identifiable {
 }
 
 enum LightStyle: String, Codable, CaseIterable, Identifiable {
-    case classic, fairy, globe
+    case classic, small, edison, fairy, globe
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .classic: "Classic bulbs"
+        case .small: "Small bulbs"
+        case .edison: "Edison bulbs"
         case .fairy: "Fairy lights"
         case .globe: "Glass globes"
         }
@@ -71,7 +73,7 @@ enum MouseReaction: String, Codable, CaseIterable, Identifiable {
 }
 
 enum PointerEffect: String, Codable, CaseIterable, Identifiable {
-    case snowfall, sparkles, confetti, comet
+    case snowfall, sparkles, confetti, comet, fireworks
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
 }
@@ -128,11 +130,19 @@ struct PointerSettings: Codable, Equatable {
     var intensity = 0.5
 }
 
+struct NewYearSettings: Codable, Equatable {
+    var fireworksAtMidnight = true
+    var showCountdown = true
+    var intensity = 0.6
+    var showLength = 60.0
+}
+
 struct WintrySettings: Codable, Equatable {
     var snow = SnowSettings()
     var menuBarLights = LightSettings.menuBar
     var dockLights = LightSettings.dock
     var pointer = PointerSettings()
+    var newYear = NewYearSettings()
     var powerSaving = PowerMode.onLowBattery
     var showInFullScreenApps = false
 
@@ -200,6 +210,17 @@ extension PointerSettings {
     }
 }
 
+extension NewYearSettings {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = NewYearSettings()
+        fireworksAtMidnight = try c.decodeIfPresent(Bool.self, forKey: .fireworksAtMidnight) ?? d.fireworksAtMidnight
+        showCountdown = try c.decodeIfPresent(Bool.self, forKey: .showCountdown) ?? d.showCountdown
+        intensity = try c.decodeIfPresent(Double.self, forKey: .intensity) ?? d.intensity
+        showLength = try c.decodeIfPresent(Double.self, forKey: .showLength) ?? d.showLength
+    }
+}
+
 extension WintrySettings {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -208,6 +229,7 @@ extension WintrySettings {
         menuBarLights = try c.decodeIfPresent(LightSettings.self, forKey: .menuBarLights) ?? d.menuBarLights
         dockLights = try c.decodeIfPresent(LightSettings.self, forKey: .dockLights) ?? d.dockLights
         pointer = try c.decodeIfPresent(PointerSettings.self, forKey: .pointer) ?? d.pointer
+        newYear = try c.decodeIfPresent(NewYearSettings.self, forKey: .newYear) ?? d.newYear
         powerSaving = try c.decodeIfPresent(PowerMode.self, forKey: .powerSaving) ?? d.powerSaving
         showInFullScreenApps = try c.decodeIfPresent(Bool.self, forKey: .showInFullScreenApps) ?? d.showInFullScreenApps
     }

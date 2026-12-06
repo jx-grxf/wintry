@@ -217,25 +217,12 @@ final class OverlaySurface: NSObject, CAMetalDisplayLinkDelegate, @unchecked Sen
             }
         }
 
-        let pass = MTLRenderPassDescriptor()
-        pass.colorAttachments[0].texture = drawable.texture
-        pass.colorAttachments[0].loadAction = .clear
-        pass.colorAttachments[0].storeAction = .store
-        pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
-
-        guard let commands = MetalContext.shared.queue.makeCommandBuffer(),
-              let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else {
+        guard let commands = MetalContext.shared.queue.makeCommandBuffer() else {
             inFlight.signal()
             return
         }
-        if count > 0 {
-            var uniforms = SIMD4<Float>(Float(frame.width), Float(frame.height), 0, 0)
-            encoder.setRenderPipelineState(MetalContext.shared.pipeline)
-            encoder.setVertexBuffer(buffer, offset: 0, index: 0)
-            encoder.setVertexBytes(&uniforms, length: MemoryLayout<SIMD4<Float>>.size, index: 1)
-            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: count)
-        }
-        encoder.endEncoding()
+        MetalContext.shared.encodeSprites(into: commands, texture: drawable.texture, buffer: buffer,
+                                          count: count, viewport: frame.size)
         let semaphore = inFlight
         commands.addCompletedHandler { _ in semaphore.signal() }
         commands.present(drawable)

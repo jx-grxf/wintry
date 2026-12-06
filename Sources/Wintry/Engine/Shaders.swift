@@ -99,30 +99,44 @@ enum Shaders {
             alpha = aa(d);
             break;
         }
-        case 4: { // C9 bulb, socket at +y, tip at -y; params.x = brightness
+        case 4: { // C9 or C7 bulb, socket at +y, tip at -y; params.x = brightness, params.y = 1 for C7
             float x = q.x * 2.0;
             float t = clamp(0.5 - q.y, 0.0, 1.0);
-            float w = (0.36 + 0.5 * sin(3.14159 * pow(t, 0.7))) * (1.0 - 0.75 * t * t * t);
+            float c9 = (0.36 + 0.5 * sin(3.14159 * pow(t, 0.7))) * (1.0 - 0.75 * t * t * t);
+            float c7 = (0.32 + 0.6 * sin(3.14159 * pow(t, 0.5))) * (1.0 - 0.92 * t * t);
+            float w = mix(c9, c7, in.params.y);
             float d = (abs(x) - w) * in.size.x * 0.5;
             alpha = aa(d) * aa((t - 0.995) * in.size.y);
             float across = clamp(abs(x) / max(w, 0.05), 0.0, 1.0);
             float on = in.params.x;
-            float core = exp(-across * across * 2.2) * exp(-pow((t - 0.42) * 2.6, 2.0));
-            float rim = smoothstep(0.55, 1.0, across);
-            float3 glass = mix(rgb * 0.22 + 0.03, rgb * (0.7 + 0.35 * (1.0 - across)), on);
-            glass = mix(glass, mix(rgb, float3(1.0, 0.97, 0.9), 0.55), core * on * 0.55);
-            glass += rim * mix(0.06, 0.18, on) * mix(float3(1.0), rgb, 0.5);
-            float spec = exp(-pow((x + 0.32) * 5.0, 2.0) - pow((t - 0.3) * 5.5, 2.0));
-            rgb = glass + spec * 0.55;
+            // Lit coloured glass is pale where the light comes through and
+            // deeper towards the edge, where it passes through more glass.
+            float edge = across * across;
+            float3 deep = rgb * rgb * 0.9;
+            float3 lit = mix(mix(rgb, float3(1.0), 0.28), deep, edge * 0.85);
+            float3 dark = mix(rgb * 0.26 + 0.025, rgb * 0.1, edge);
+            float3 glass = mix(dark, lit, on);
+            // C9 glass is moulded with vertical ridges.
+            float ridge = 0.5 + 0.5 * cos(x / max(w, 0.05) * 3.14159 * 3.0);
+            glass *= 1.0 + (ridge - 0.5) * mix(0.10, 0.16, on);
+            // The filament glows orange when dimmed and warm white when on.
+            float3 filament = mix(float3(1.0, 0.55, 0.22), float3(1.0, 0.97, 0.9), on);
+            float core = exp(-across * across * 3.0) * exp(-pow((t - 0.36) * 3.2, 2.0));
+            glass = mix(glass, filament, clamp(core * on * on * 0.9, 0.0, 1.0));
+            glass += smoothstep(0.82, 1.0, across) * mix(0.05, 0.12, on) * mix(float3(1.0), rgb, 0.4);
+            float streak = exp(-pow((x + 0.38) * 6.0, 2.0) - pow((t - 0.42) * 2.4, 2.0));
+            float dot2 = exp(-pow((x - 0.28) * 9.0, 2.0) - pow((t - 0.7) * 9.0, 2.0));
+            rgb = glass + streak * 0.42 + dot2 * 0.18;
             break;
         }
         case 7: { // fairy LED; params.x = brightness
             float d = length(q) * 2.0;
             alpha = aa((d - 1.0) * in.size.x * 0.5);
             float on = in.params.x;
-            float core = exp(-d * d * 7.0);
-            rgb = mix(rgb * 0.25 + 0.04, rgb, on);
-            rgb = mix(rgb, float3(1.0), core * on * 0.85);
+            float core = exp(-d * d * 6.0);
+            float3 lit = mix(rgb, rgb * rgb, d * d * 0.6);
+            rgb = mix(rgb * 0.25 + 0.04, lit, on);
+            rgb = mix(rgb, float3(1.0), core * on * 0.9);
             break;
         }
         case 8: { // glass globe; params.x = brightness
@@ -130,18 +144,32 @@ enum Shaders {
             float d = length(p);
             alpha = aa((d - 1.0) * in.size.x * 0.5);
             float on = in.params.x;
-            float inner = exp(-d * d * 2.5);
-            float rim = smoothstep(0.65, 1.0, d);
-            rgb = mix(rgb * 0.2 + 0.03, rgb * (0.65 + 0.45 * inner), on);
-            rgb += rim * 0.16 * mix(float3(1.0), rgb, 0.4);
-            float spec = exp(-dot(p - float2(-0.38, 0.42), p - float2(-0.38, 0.42)) * 18.0);
-            rgb += spec * 0.7;
+            float edge = d * d;
+            float3 lit = mix(mix(rgb, float3(1.0), 0.3), rgb * rgb * 0.9, edge * 0.8);
+            float3 dark = mix(rgb * 0.22 + 0.03, rgb * 0.09, edge);
+            rgb = mix(dark, lit, on);
+            float3 filament = mix(float3(1.0, 0.55, 0.22), float3(1.0, 0.97, 0.9), on);
+            float2 c = p - float2(0.0, 0.25);
+            rgb = mix(rgb, filament, clamp(exp(-dot(c, c) * 5.0) * on * on * 0.85, 0.0, 1.0));
+            rgb += smoothstep(0.8, 1.0, d) * mix(0.06, 0.14, on) * mix(float3(1.0), rgb, 0.4);
+            float2 h = p - float2(-0.4, 0.42);
+            rgb += exp(-(h.x * h.x * 14.0 + h.y * h.y * 30.0)) * 0.6;
             break;
         }
         case 5: { // additive glow, params.x = intensity
             float d = length(q) * 2.0;
             float g = exp(-d * d * 4.0) * in.params.x;
             return float4(rgb * g * in.color.a, 0.0);
+        }
+        case 9: { // glow on its own, for fireworks; params.x = intensity
+            // Kind 5 writes alpha 0 and only adds light on top of other sprites.
+            // On a transparent window WindowServer drops such pixels, so this
+            // one carries its brightest channel as alpha.
+            float d = length(q) * 2.0;
+            float g = exp(-d * d * 4.0) * in.params.x;
+            float3 c = rgb * g * in.color.a;
+            float a = clamp(max(c.r, max(c.g, c.b)), 0.0, 1.0);
+            return float4(min(c, float3(a)), a);
         }
         case 6: { // four-point sparkle
             float2 p = abs(q * 2.0);
@@ -150,6 +178,67 @@ enum Shaders {
             float core = exp(-dot(p, p) * 18.0);
             alpha = clamp(cross + core, 0.0, 1.0);
             break;
+        }
+        case 10: { // shaded tube along x (cable, socket); params.x = corner radius, params.y = ridges
+            float2 p = q * in.size;
+            float r = min(in.params.x, min(in.size.x, in.size.y) * 0.5);
+            alpha = aa(roundedRect(p, in.size * 0.5, r));
+            // Round cross-section lit from above-left.
+            float v = q.y * 2.0;
+            float shade = 0.62 + 0.5 * sqrt(max(0.0, 1.0 - v * v)) - 0.18 * v;
+            float hi = exp(-pow((v - 0.42) * 4.0, 2.0)) * 0.22;
+            if (in.params.y > 0.0) {
+                shade *= 0.86 + 0.14 * step(0.5, fract(in.uv.x * in.params.y));
+            }
+            rgb = rgb * shade + hi;
+            break;
+        }
+        case 12: { // Edison bulb: clear tinted glass, glowing filament; params.x = brightness
+            float2 p = q * in.size;
+            float W = in.size.x, H = in.size.y;
+            float R = W * 0.5;
+            float cy = -H * 0.5 + R;
+            float globe = length(p - float2(0.0, cy)) - R;
+            float neck = roundedRect(p - float2(0.0, (H * 0.5 + cy) * 0.5),
+                                     float2(W * 0.2, (H * 0.5 - cy) * 0.5), W * 0.08);
+            float k = W * 0.3;
+            float h = clamp(0.5 + 0.5 * (neck - globe) / k, 0.0, 1.0);
+            float body = mix(neck, globe, h) - k * h * (1.0 - h);
+            float inside = aa(body);
+            float on = in.params.x;
+            float rim = 1.0 - smoothstep(0.0, W * 0.16, -body);
+
+            // Hairpin filament: two supports and a wavy coil across the globe.
+            float fx = clamp(p.x, -R * 0.55, R * 0.55);
+            float coilY = cy + R * 0.12 * sin(fx / R * 3.14159 * 4.0);
+            float coil = length(p - float2(fx, coilY));
+            float2 a0 = float2(R * 0.55 * sign(p.x), cy);
+            float2 a1 = float2(W * 0.1 * sign(p.x), H * 0.5 - W * 0.15);
+            float2 ab = a1 - a0;
+            float support = length(p - (a0 + ab * clamp(dot(p - a0, ab) / dot(ab, ab), 0.0, 1.0)));
+            float3 hot = mix(float3(1.0, 0.42, 0.1), float3(1.0, 0.86, 0.58), on);
+            hot = mix(hot, rgb, 0.3);
+            float wire = exp(-coil * coil / 0.35) * on + exp(-coil * coil / 6.0) * on * on * 0.55;
+            float3 rgbOut = hot * wire;
+            float aOut = clamp(wire, 0.0, 1.0);
+            float supportA = exp(-support * support / 0.2) * 0.55 * inside;
+            rgbOut += float3(0.45, 0.42, 0.38) * supportA * (1.0 - aOut);
+            aOut = max(aOut, supportA);
+
+            float3 tint = mix(rgb * 0.45, mix(rgb, hot, 0.5), on);
+            float glow = exp(-dot(p - float2(0.0, cy), p - float2(0.0, cy)) / (R * R * 0.6)) * on;
+            float glassA = inside * (0.16 + 0.22 * on + rim * 0.45 + glow * 0.35);
+            float3 glassRGB = (tint + glow * hot * 0.6 + rim * 0.12) * glassA;
+            float2 hl = (p - float2(-R * 0.45, cy + R * 0.3)) / R;
+            float spec = exp(-(hl.x * hl.x * 40.0 + hl.y * hl.y * 9.0)) * inside * 0.7;
+            float3 outRGB = rgbOut * inside + glassRGB * (1.0 - aOut * inside) + spec;
+            float outA = clamp(aOut * inside + glassA * (1.0 - aOut * inside) + spec, 0.0, 1.0);
+            return float4(outRGB, outA) * in.color.a;
+        }
+        case 11: { // soft contact shadow; params.x = opacity
+            float d = length(q) * 2.0;
+            float a = exp(-d * d * 3.0) * in.params.x * in.color.a;
+            return float4(0.0, 0.0, 0.0, a);
         }
         }
         float a = alpha * in.color.a;

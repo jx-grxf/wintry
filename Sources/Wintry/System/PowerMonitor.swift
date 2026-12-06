@@ -2,7 +2,7 @@ import AppKit
 import IOKit.ps
 
 /// Decides when Wintry runs in power-saving mode (half the snow, 60 Hz cap)
-/// and pauses everything while the displays sleep.
+/// and pauses everything while the displays sleep. Also passes on Reduce Motion.
 @MainActor
 final class PowerMonitor {
     private var timer: Timer?
@@ -18,6 +18,10 @@ final class PowerMonitor {
             MainActor.assumeIsolated { self?.displaysAsleep = false; self?.refresh() }
         })
         observers.append(NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refresh() }
+        })
+        observers.append(center.addObserver(forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+                                            object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
         })
         timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
@@ -39,7 +43,11 @@ final class PowerMonitor {
             saving = ProcessInfo.processInfo.isLowPowerModeEnabled || (battery.onBattery && battery.level < 0.2)
         }
         let state = PowerState(saving: saving, displaysAsleep: displaysAsleep)
-        SharedState.shared.update { $0.power = state }
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        SharedState.shared.update {
+            $0.power = state
+            $0.reduceMotion = reduceMotion
+        }
     }
 
     private static func battery() -> (onBattery: Bool, level: Double) {

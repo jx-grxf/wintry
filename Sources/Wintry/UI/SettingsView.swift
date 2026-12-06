@@ -2,8 +2,8 @@ import Combine
 import KeyboardShortcuts
 import SwiftUI
 
-private enum Pane: String, CaseIterable, Identifiable {
-    case general, snow, menuBar, dock, pointer, shortcuts, about
+enum Pane: String, CaseIterable, Identifiable {
+    case general, snow, menuBar, dock, pointer, newYear, shortcuts, about
     var id: String { rawValue }
 
     var title: String {
@@ -13,6 +13,7 @@ private enum Pane: String, CaseIterable, Identifiable {
         case .menuBar: "Menu Bar"
         case .dock: "Dock"
         case .pointer: "Pointer"
+        case .newYear: "New Year"
         case .shortcuts: "Shortcuts"
         case .about: "About"
         }
@@ -25,6 +26,7 @@ private enum Pane: String, CaseIterable, Identifiable {
         case .menuBar: "menubar.rectangle"
         case .dock: "dock.rectangle"
         case .pointer: "cursorarrow.motionlines"
+        case .newYear: "fireworks"
         case .shortcuts: "keyboard"
         case .about: "info.circle"
         }
@@ -38,6 +40,7 @@ private enum Pane: String, CaseIterable, Identifiable {
         case .menuBar: .orange
         case .dock: .green
         case .pointer: .purple
+        case .newYear: .pink
         }
     }
 }
@@ -47,18 +50,41 @@ struct SettingsView: View {
     @AppStorage("settings.pane") private var pane = Pane.snow
 
     var body: some View {
-        TabView(selection: $pane) {
-            ForEach(Pane.allCases) { pane in
-                content(for: pane)
-                    .formStyle(.grouped)
-                    .scrollContentBackground(.hidden)
-                    .tabItem { Label(pane.title, systemImage: pane.symbol) }
-                    .tag(pane)
+        NavigationSplitView {
+            List(selection: selection) {
+                SidebarHeader()
+                    .listRowSeparator(.hidden)
+                ForEach(Pane.allCases) { pane in
+                Label {
+                    Text(pane.title)
+                } icon: {
+                    Image(systemName: pane.symbol)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 20, height: 20)
+                        .background(pane.tint.gradient, in: .rect(cornerRadius: 5, style: .continuous))
+                }
+                .tag(pane)
+                }
             }
+            .navigationSplitViewColumnWidth(210)
+            .toolbar(removing: .sidebarToggle)
+        } detail: {
+            content(for: pane)
+                .formStyle(.grouped)
+                .scrollContentBackground(.hidden)
+                .navigationTitle(pane.title)
+                .hidingToolbarTitle()
         }
-        // Wide enough for all seven tabs on one row; otherwise macOS folds the
-        // rest into a "»" overflow menu.
-        .frame(width: 700, height: 640)
+        .frame(width: 780, height: 620)
+        .onReceive(NotificationCenter.default.publisher(for: .wintryShowPane)) { note in
+            if let target = note.object as? Pane { pane = target }
+        }
+    }
+
+    /// List selection is optional; a click on empty space must not blank the pane.
+    private var selection: Binding<Pane?> {
+        Binding { pane } set: { if let new = $0 { pane = new } }
     }
 
     @ViewBuilder
@@ -71,13 +97,54 @@ struct SettingsView: View {
                        subtitle: "A string of lights hanging under the menu bar on every screen.")
         case .dock: DockPane(lights: $model.settings.dockLights)
         case .pointer: PointerPane(pointer: $model.settings.pointer)
+        case .newYear: NewYearPane(model: model)
         case .shortcuts: ShortcutsPane()
         case .about: AboutPane()
         }
     }
 }
 
+extension Notification.Name {
+    static let wintryShowPane = Notification.Name("wintry.showPane")
+}
+
+extension Bundle {
+    var shortVersion: String {
+        object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
+    }
+}
+
 // MARK: - Building blocks
+
+private struct SidebarHeader: View {
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: 36, height: 36)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Wintry").font(.headline)
+                Text("Version \(Bundle.main.shortVersion)").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 6)
+        .selectionDisabled()
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private extension View {
+    /// The pane header already names the pane; the toolbar repeats it otherwise.
+    @ViewBuilder
+    func hidingToolbarTitle() -> some View {
+        if #available(macOS 15, *) {
+            self.toolbar(removing: .title)
+        } else {
+            self
+        }
+    }
+}
 
 private struct PaneHeader: View {
     let pane: Pane
@@ -87,12 +154,13 @@ private struct PaneHeader: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: pane.symbol)
-                .font(.system(size: 19, weight: .semibold))
+                .font(.system(size: 22, weight: .semibold))
                 .foregroundStyle(.white)
-                .frame(width: 40, height: 40)
-                .background(pane.tint.gradient, in: .rect(cornerRadius: 10, style: .continuous))
+                .frame(width: 46, height: 46)
+                .background(pane.tint.gradient, in: .rect(cornerRadius: 12, style: .continuous))
+                .shadow(color: pane.tint.opacity(0.35), radius: 6, y: 3)
             VStack(alignment: .leading, spacing: 2) {
-                Text(pane.title).font(.title3.weight(.semibold))
+                Text(pane.title).font(.title2.weight(.bold))
                 Text(subtitle).font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -175,6 +243,22 @@ private struct GeneralPane: View {
                     Explained(title: "Save power", detail: "Halves the snow and caps the frame rate at 60 Hz.")
                 }
             }
+            if Updater.shared.isAvailable {
+                Section("Updates") {
+                    Toggle(isOn: Bindable(Updater.shared).automaticallyChecks) {
+                        Explained(title: "Check for updates automatically",
+                                  detail: "Wintry asks before it installs anything.")
+                    }
+                    .toggleStyle(.switch)
+                    LabeledContent {
+                        Button("Check Now") { Updater.shared.checkForUpdates() }
+                            .disabled(!Updater.shared.canCheckForUpdates)
+                    } label: {
+                        Explained(title: "Version \(Bundle.main.shortVersion)",
+                                  detail: "Updates come from the GitHub releases.")
+                    }
+                }
+            }
             Section("Permissions") {
                 LabeledContent {
                     if model.dockAccessGranted {
@@ -191,6 +275,11 @@ private struct GeneralPane: View {
                 }
             }
             Section {
+                LabeledContent {
+                    Button("Show Welcome") { WelcomePresenter.show() }
+                } label: {
+                    Explained(title: "Welcome tour", detail: "The short introduction from the first launch.")
+                }
                 Button("Reset All Settings…", role: .destructive) { confirmReset = true }
                     .confirmationDialog("Reset all Wintry settings?", isPresented: $confirmReset) {
                         Button("Reset", role: .destructive) { model.resetToDefaults() }
@@ -485,6 +574,57 @@ private extension PointerEffect {
         case .sparkles: "sparkles"
         case .confetti: "party.popper"
         case .comet: "moon.stars"
+        case .fireworks: "fireworks"
+        }
+    }
+}
+
+// MARK: - New Year
+
+private struct NewYearPane: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        Form {
+            Section {
+                PaneHeader(pane: .newYear, subtitle: "Fireworks over the desktop when the year turns.")
+                FireworksPreview(intensity: model.settings.newYear.intensity)
+                    .listRowInsets(EdgeInsets(top: 6, leading: 10, bottom: 10, trailing: 10))
+            }
+            Section {
+                Toggle(isOn: $model.settings.newYear.fireworksAtMidnight) {
+                    Explained(title: "Fireworks at midnight",
+                              detail: "A one-minute show over every screen at 0:00 on New Year's Day.")
+                }
+                Toggle(isOn: $model.settings.newYear.showCountdown) {
+                    Explained(title: "Countdown on New Year's Eve",
+                              detail: "The Wintry menu shows the time left until midnight.")
+                }
+            }
+            .toggleStyle(.switch)
+            Section {
+                SliderRow(title: "Rockets", value: $model.settings.newYear.intensity, low: "sparkle", high: "fireworks")
+                Picker("Length", selection: $model.settings.newYear.showLength) {
+                    Text("30 seconds").tag(30.0)
+                    Text("1 minute").tag(60.0)
+                    Text("2 minutes").tag(120.0)
+                    Text("5 minutes").tag(300.0)
+                }
+                LabeledContent {
+                    if model.isShowingFireworks {
+                        Button("Stop") { model.stopFireworks() }
+                    } else {
+                        Button("Launch Fireworks") { model.launchFireworks(duration: 15) }
+                    }
+                } label: {
+                    Explained(title: "Try it now", detail: "A 15-second preview over every screen.")
+                }
+            } header: {
+                Text("Show")
+            } footer: {
+                Text("The pointer has a fireworks effect too, under Pointer.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
     }
 }
@@ -501,9 +641,20 @@ private struct ShortcutsPane: View {
                 KeyboardShortcuts.Recorder("Snow on or off", name: .toggleSnow)
                 KeyboardShortcuts.Recorder("Lights on or off", name: .toggleLights)
                 KeyboardShortcuts.Recorder("Pause everything", name: .pauseAll)
+                KeyboardShortcuts.Recorder("Launch fireworks", name: .fireworks)
             } footer: {
                 Text("Click a field and press the new combination. Delete clears it.")
                     .font(.caption).foregroundStyle(.secondary)
+            }
+            Section {
+                LabeledContent {
+                    Button("Open Shortcuts") {
+                        NSWorkspace.shared.open(URL(string: "shortcuts://")!)
+                    }
+                } label: {
+                    Explained(title: "Shortcuts app",
+                              detail: "Wintry adds actions to turn snow and lights on or off, start a snowstorm or launch fireworks.")
+                }
             }
         }
     }
@@ -514,27 +665,26 @@ private struct ShortcutsPane: View {
 private struct AboutPane: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var version: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
-    }
+    private var version: String { Bundle.main.shortVersion }
 
     private var build: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "–"
     }
 
     private let repo = URL(string: "https://github.com/jx-grxf/wintry")!
+    private let profile = URL(string: "https://github.com/jx-grxf")!
 
     var body: some View {
         VStack(spacing: 0) {
             ZStack {
                 AboutSnow(paused: reduceMotion)
-                VStack(spacing: 10) {
+                VStack(spacing: 8) {
                     Image(nsImage: NSApp.applicationIconImage)
                         .resizable()
                         .interpolation(.high)
-                        .frame(width: 128, height: 128)
-                        .shadow(color: .black.opacity(0.35), radius: 18, y: 8)
-                    Text("Wintry").font(.system(size: 30, weight: .bold, design: .rounded))
+                        .frame(width: 136, height: 136)
+                        .shadow(color: .black.opacity(0.35), radius: 22, y: 10)
+                    Text("Wintry").font(.system(size: 34, weight: .bold, design: .rounded))
                     Text("Version \(version) (\(build))")
                         .font(.callout.monospacedDigit())
                         .foregroundStyle(.secondary)
@@ -543,30 +693,65 @@ private struct AboutPane: View {
             }
             .frame(height: 300)
 
-            Text("Snow, string lights and pointer effects for the Mac desktop,\ndrawn on the GPU at your display's refresh rate.")
+            Text("Snow, string lights and fireworks for the Mac desktop,\ndrawn on the GPU at your display's refresh rate.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
-                .padding(.bottom, 22)
+                .padding(.bottom, 20)
 
             HStack(spacing: 10) {
                 Link(destination: repo) {
-                    Label("Source Code", systemImage: "chevron.left.forwardslash.chevron.right")
+                    Label("Star on GitHub", systemImage: "star.fill")
                 }
-                Link(destination: repo.appending(path: "releases")) {
-                    Label("Releases", systemImage: "shippingbox")
-                }
-                Link(destination: repo.appending(path: "issues/new")) {
-                    Label("Report an Issue", systemImage: "exclamationmark.bubble")
+                .prominentGlassButton()
+                if Updater.shared.isAvailable {
+                    Button {
+                        Updater.shared.checkForUpdates()
+                    } label: {
+                        Label("Check for Updates", systemImage: "arrow.down.circle")
+                    }
+                    .glassButton()
+                    .disabled(!Updater.shared.canCheckForUpdates)
                 }
             }
-            .buttonStyle(.bordered)
             .controlSize(.large)
+
+            HStack(spacing: 18) {
+                Link("Source Code", destination: repo)
+                Link("Releases", destination: repo.appending(path: "releases"))
+                Link("Report an Issue", destination: repo.appending(path: "issues/new"))
+            }
+            .font(.callout)
+            .padding(.top, 16)
 
             Spacer()
 
-            Text("Free and open source under the MIT License · Made in Austria by Johannes Grof")
+            Link(destination: profile) {
+                HStack(spacing: 8) {
+                    Group {
+                        // Bundled, so the About pane makes no network request.
+                        if let url = Bundle.main.url(forResource: "author", withExtension: "png"),
+                           let avatar = NSImage(contentsOf: url) {
+                            Image(nsImage: avatar).resizable()
+                        } else {
+                            Image(systemName: "person.crop.circle.fill").resizable().foregroundStyle(.tertiary)
+                        }
+                    }
+                    .frame(width: 22, height: 22)
+                    .clipShape(.circle)
+                    Text("Made in Austria by **Johannes Grof** · @jx-grxf")
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .cardBackground(radius: 20, interactive: true)
+            }
+            .buttonStyle(.plain)
+            .help("github.com/jx-grxf")
+
+            Text("Free and open source under the MIT License")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
+                .padding(.top, 10)
                 .padding(.bottom, 18)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -574,8 +759,9 @@ private struct AboutPane: View {
 }
 
 /// A few slow flakes behind the icon.
-private struct AboutSnow: View {
+struct AboutSnow: View {
     let paused: Bool
+    var tint: Color = .primary
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 60, paused: paused)) { context in
@@ -589,7 +775,7 @@ private struct AboutSnow: View {
                     let x = frac(s * 0.7548) * size.width + sin(t * 0.5 + s) * 10
                     let d = 2 + 4 * depth
                     ctx.fill(Path(ellipseIn: CGRect(x: x - d / 2, y: y - d / 2, width: d, height: d)),
-                             with: .color(.primary.opacity(0.12 + 0.25 * depth)))
+                             with: .color(tint.opacity(0.12 + 0.25 * depth)))
                 }
             }
         }

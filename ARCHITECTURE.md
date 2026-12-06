@@ -11,6 +11,7 @@ Each feature draws into borderless, click-through windows (`OverlayWindow`) that
 | Menu bar lights | one strip per screen along the menu bar |
 | Dock lights | one strip along the Dock's icon row |
 | Pointer effect | one per screen, full size |
+| Fireworks | one per screen, full size, only while a show runs |
 
 `OverlayManager` only rebuilds windows on structural changes (a feature switched on or off,
 placement, screens, Dock position). Sliders reach the renderer through `SharedState`.
@@ -42,3 +43,23 @@ Windows that touch the menu bar are skipped.
 Settled snow is a `Heightfield` per surface: column heights 3 pt wide, capped near the
 corners, relaxed so steep steps slide into their neighbours. When a window moves or closes,
 its columns turn into falling clumps that can land again elsewhere.
+
+## Fireworks
+
+`FireworksScene` launches rockets for the length of a show, bursts them into sparks
+with drag and gravity, and goes idle once the last spark has faded. Sparks use their own
+sprite kind: the additive glow used on the bulbs writes alpha 0, which WindowServer
+drops on a transparent window, so fireworks carry their brightest channel as alpha.
+
+`AppModel` schedules a timer for the next New Year's midnight and reschedules it after
+sleep and clock changes. A Mac that wakes more than 15 minutes after midnight skips the
+show.
+
+## Updates and Shortcuts
+
+Sparkle reads `appcast.xml` from the latest GitHub release; `script/release.sh` signs it
+with the EdDSA key in the login keychain. The App Intents in `Intents.swift` reach
+Shortcuts through `Metadata.appintents`, which Xcode would generate in a build phase.
+`script/build-app.sh` runs the same `appintentsmetadataprocessor` on the constant values
+SwiftPM already writes. A snowstorm from Shortcuts is an override in
+`effectiveSettings` and never saved.

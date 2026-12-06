@@ -4,88 +4,87 @@
 
 # Wintry
 
-Snow, string lights and pointer effects for the Mac desktop, drawn on the GPU at your display's refresh rate.
+Snow, string lights and fireworks for the Mac desktop. Free, open source, drawn with Metal at your display's refresh rate.
 
 [![Release](https://img.shields.io/github/v/release/jx-grxf/wintry?label=release)](https://github.com/jx-grxf/wintry/releases/latest)
-![macOS 14+](https://img.shields.io/badge/macOS-14%2B-black)
+![macOS 14+](https://img.shields.io/badge/macOS-14%2B-111111)
 ![Swift](https://img.shields.io/badge/Swift-6-orange)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-[Download](https://github.com/jx-grxf/wintry/releases/latest) · [Architecture](ARCHITECTURE.md) · [Report an issue](https://github.com/jx-grxf/wintry/issues/new)
+**[Download Wintry](https://github.com/jx-grxf/wintry/releases/latest/download/Wintry-0.2.0.dmg)** · [All releases](https://github.com/jx-grxf/wintry/releases) · [Architecture](ARCHITECTURE.md) · [Report an issue](https://github.com/jx-grxf/wintry/issues/new)
 
 </div>
 
 > [!TIP]
-> Shake the pointer left and right to whip up a flurry. Drag a window and the snow on it slides off.
+> Drag a window and the snow on top of it slides off. Shake the pointer left and right to whip up a flurry.
 
 <p align="center">
-  <img src="docs/screenshots/panel.png" width="320" alt="Wintry's menu bar panel with switches for snow, menu bar lights, Dock lights and the pointer effect">
+  <img src="docs/screenshots/panel.png" width="340" alt="Wintry's menu bar panel with switches for snow, menu bar lights, Dock lights and the pointer effect, a fireworks button and the snowfall slider">
 </p>
 
 ## What it does
 
 **Snow**
-- Flakes fall in depth: small and soft far away, larger crystals up front, a few out-of-focus flakes passing close by.
+- Flakes fall in depth: small and soft far away, larger crystals up front, a few out-of-focus flakes drifting past.
 - Wind with gusts that sweep across the screen.
-- Snow settles on top of windows and at the bottom of the screen, and a ragged layer with icicles hangs along the menu bar.
+- Snow settles on top of windows and along the bottom of the screen. A ragged layer with icicles hangs from the menu bar.
 - Move or close a window and its snow falls off in clumps that can land again further down.
 - The pointer pushes flakes aside and sweeps settled snow away.
-- Placement above everything, above windows only, or on the desktop behind them.
+- Shows above everything, above windows only, or on the desktop behind them.
 
 **String lights**
-- Along the menu bar on every screen and along the Dock, which they follow when it grows or shrinks.
-- Classic C9 bulbs, fairy lights or glass globes; six colour sets; steady, twinkle, wave, chase or alternate.
+- Along the menu bar on every screen and along the Dock, following it when it grows or shrinks.
+- C9 bulbs, fairy lights or glass globes in six colour sets: steady, twinkle, wave, chase or alternate.
 - Bulbs swing away or fade when the pointer comes close.
-- Cable colour, thickness, swag width and depth are adjustable, with a live preview in Settings.
+- Cable colour, thickness, swag width and depth, with a live preview in Settings.
 
-**Pointer effects**
-- Snowfall, sparkles, confetti or a comet trail. They only run while the pointer moves.
+**New Year**
+- Fireworks over every screen at midnight on New Year's Eve: peonies, rings, willows, palms and crackling glitter, with a finale.
+- A countdown to midnight in the menu bar panel on December 31.
+- Launch a show any time from the panel, with ⌃⌥⌘F or from Shortcuts.
+
+**Pointer**
+- Snowfall, sparkles, confetti, a comet or fireworks that follow the pointer. They only run while it moves.
+
+**Shortcuts**
+- Actions for the Shortcuts app: Set Snow, Set Lights, Start Snowstorm, Launch Fireworks and Pause Wintry. A snowstorm runs for as long as you ask and then returns to your own settings.
+- Global keyboard shortcuts for snow, lights, pause and fireworks, all changeable in Settings.
 
 **Light on the machine**
-- One Metal draw call per overlay; simulation and drawing run on their own thread, never on the main thread.
-- Frame rate follows the display (up to 120 or 144 Hz) and drops when nothing moves. Steady lights draw once and stop.
-- Power saving halves the snow and caps at 60 Hz on battery or in Low Power Mode, depending on your setting.
+- One Metal draw call per overlay. Simulation and drawing run on their own thread, never on the main thread.
+- The frame rate follows the display (up to 120 or 144 Hz) and drops when nothing moves. Steady lights draw once and stop.
+- Power saving halves the snow and caps at 60 Hz on battery or in Low Power Mode.
 - Everything pauses while the displays sleep.
 
 **Privacy**
-- No network access. Settings stay in `UserDefaults`.
-- Snow on windows reads window positions from the public window list; no permission needed.
+- The only network request is the update check against this repository's releases, which you can turn off in Settings.
+- Settings stay in `UserDefaults` on your Mac.
+- Snow on windows reads window positions from the public window list and needs no permission.
 - Dock lights need Accessibility access, used only to read the Dock's position and size.
 
 <table>
   <tr>
     <td><img src="docs/screenshots/settings-snow.png" alt="Snow settings with a live preview, presets and sliders"></td>
-    <td><img src="docs/screenshots/settings-menu-bar.png" alt="Menu bar light settings with a live preview of the string"></td>
+    <td><img src="docs/screenshots/settings-new-year.png" alt="New Year settings with a fireworks preview, midnight show and countdown switches"></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/settings-general.png" alt="General settings: login, full-screen apps, power saving, permissions"></td>
-    <td><img src="docs/screenshots/settings-about.png" alt="About page with the app icon and links"></td>
+    <td><img src="docs/screenshots/settings-menu-bar.png" alt="Menu bar light settings with a live preview of the string"></td>
+    <td><img src="docs/screenshots/settings-about.png" alt="About page with the app icon, version and links"></td>
   </tr>
 </table>
 
 ## Install
 
-1. Download `Wintry-<version>.dmg` from the [latest release](https://github.com/jx-grxf/wintry/releases/latest).
+1. Download [`Wintry-0.2.0.dmg`](https://github.com/jx-grxf/wintry/releases/latest/download/Wintry-0.2.0.dmg).
 2. Open it and drag Wintry into Applications.
-3. The build is signed with a Developer ID but not yet notarized, so macOS blocks the first launch. Open Wintry once, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
+3. Open Wintry. A short welcome lets you pick what to turn on.
 
-Wintry lives in the menu bar. Click the snowflake for the panel; the gear opens Settings.
-
-### Build it yourself
-
-```sh
-git clone https://github.com/jx-grxf/wintry.git
-cd wintry
-script/build-app.sh
-open build/Wintry.app
-```
-
-`script/package-dmg.sh` builds the signed DMG (needs `brew install create-dmg` and a Developer ID certificate).
+Wintry is signed with a Developer ID and notarized by Apple. It lives in the menu bar: click the snowflake for the panel, the gear opens Settings. New versions arrive through the built-in updater.
 
 ## Requirements
 
-- macOS 14 Sonoma or later. On macOS 26 and later the app icon uses Liquid Glass.
-- Xcode 16 or later to build.
+- macOS 14 Sonoma or later. On macOS 26 the panel, the welcome and the app icon use Liquid Glass.
+- To build: Xcode 26 or later.
 
 ## Keyboard shortcuts
 
@@ -94,21 +93,22 @@ open build/Wintry.app
 | ⌃⌥⌘S | Snow on or off |
 | ⌃⌥⌘L | Lights on or off |
 | ⌃⌥⌘P | Pause everything |
-
-All of them can be changed in Settings → Shortcuts.
+| ⌃⌥⌘F | Launch or stop fireworks |
 
 ## Development
 
 ```sh
 swift build
 swift test
-swift run Wintry
+script/build-app.sh && open build/Wintry.app
 ```
 
-`WINTRY_MAX_FPS=60 swift run Wintry` caps the frame rate, which helps when comparing power use.
+- `WINTRY_NEW_YEAR_IN=10 build/Wintry.app/Contents/MacOS/Wintry` moves midnight to ten seconds after launch, to try the countdown and the show.
+- `WINTRY_MAX_FPS=60` caps the frame rate, which helps when comparing power use.
+- `script/release.sh` builds the DMG, notarizes and staples it and writes the signed `appcast.xml`. It needs a Developer ID certificate, a `notarytool` keychain profile and the Sparkle key.
 
 How the overlays, the render thread and the window tracking fit together is described in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). Made in Austria by [Johannes Grof](https://github.com/jx-grxf).

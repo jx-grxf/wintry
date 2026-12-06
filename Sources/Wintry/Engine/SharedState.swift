@@ -21,6 +21,7 @@ struct WorldSnapshot {
     var dockFrame: CGRect?
     var hasDockFrame: Bool { dockFrame != nil }
     var power = PowerState()
+    var reduceMotion = false
     var primaryScreenHeight: CGFloat = 0
 }
 

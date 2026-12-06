@@ -28,6 +28,10 @@ final class LightsScene: OverlayScene {
     private var settings: LightSettings
     private var bulbs: [Bulb] = []
     private var cable: [SIMD2<Float>] = []
+    private var rng = RNG()
+    private var flicker: (index: Int, start: Float)?
+    private var nextFlicker: Float = 0
+    private static let flickerLength: Float = 0.7
 
     /// `rail` is asked every frame, so a string can follow a moving edge
     /// (the Dock growing or shrinking) without rebuilding its window.
@@ -97,11 +101,14 @@ final class LightsScene: OverlayScene {
         guard settings.enabled, !input.world.power.displaysAsleep else { return .idle }
 
         let dt = input.dt
-        let t = Float(input.time)
+        // Float time loses precision after days of uptime and patterns start to
+        // step; an hourly wrap costs one unnoticeable jump.
+        let t = Float(input.time.truncatingRemainder(dividingBy: 3600))
         let moving = simulate(input, dt: dt)
+        updateFlicker(time: t, enabled: settings.pattern != .steady && !input.world.reduceMotion)
         draw(time: t, into: &batch)
 
-        if moving { return .animating }
+        if moving || flicker != nil { return .animating }
         switch settings.pattern {
         case .steady: return .still
         case .twinkle: return .ambient(fps: input.world.power.saving ? 15 : 30)
@@ -151,10 +158,34 @@ final class LightsScene: OverlayScene {
         return moving
     }
 
+    /// Now and then one bulb has a loose contact.
+    private func updateFlicker(time t: Float, enabled: Bool) {
+        guard enabled, bulbs.count > 1 else {
+            flicker = nil
+            return
+        }
+        if let f = flicker, t - f.start > Self.flickerLength || t < f.start { flicker = nil }
+        if nextFlicker == 0 || nextFlicker - t > 60 { nextFlicker = t + rng.range(12, 40) }
+        if flicker == nil, t >= nextFlicker {
+            flicker = (Int(rng.next() % UInt64(bulbs.count)), t)
+            nextFlicker = t + rng.range(15, 45)
+        }
+    }
+
+    private func flickerFactor(_ index: Int, time t: Float) -> Float {
+        guard let f = flicker, f.index == index else { return 1 }
+        let tick = Float(Int((t - f.start) * 22))
+        let noise = (sinf(tick * 12.9898 + Float(index) * 78.233) * 43758.547)
+        let u = noise - noise.rounded(.down)
+        return u < 0.55 ? 0.12 : 1
+    }
+
     private var bulbSize: SIMD2<Float> {
         let w = 6.5 + Float(settings.bulbSize) * 9
         switch settings.style {
         case .classic: return SIMD2(w, w * 1.55)
+        case .small: return SIMD2(w * 0.72, w * 1.25)
+        case .edison: return SIMD2(w, w * 1.45)
         case .fairy: return SIMD2(repeating: w * 0.55)
         case .globe: return SIMD2(repeating: w * 1.05)
         }
@@ -180,28 +211,45 @@ final class LightsScene: OverlayScene {
             let dir = rotate(rail.hang, by: b.angle)
             let neck = settings.style == .fairy ? size.x * 0.2 : size.x * 0.55
             let center = point(at: b.s) + dir * (neck + size.y * 0.45)
-            lit.append((center, palette[i % palette.count], brightness(i, b, time: t), opacity * b.fade))
+            lit.append((center, palette[i % palette.count], brightness(i, b, time: t) * flickerFactor(i, time: t),
+                        opacity * b.fade))
         }
 
-        // Wide, faint spill first so it sits under everything else.
+        // Contact shadows give the string depth over light windows.
+        let shadowOffset = SIMD2<Float>(0.8, -1.6)
+        for l in lit {
+            batch.add(Sprite(kind: .shadow, center: l.center + shadowOffset, size: size * SIMD2(1.9, 1.5),
+                             color: SIMD4(0, 0, 0, l.alpha), params: SIMD4(0.32, 0, 0, 0)))
+        }
+
+        // The spill carries alpha, so it reaches the menu bar and windows below.
         for l in lit where l.light > 0.05 {
-            batch.add(Sprite(kind: .glow, center: l.center, size: SIMD2(repeating: size.y * 7),
-                             color: SIMD4(l.rgb, l.alpha), params: SIMD4(l.light * 0.22, 0, 0, 0)))
+            batch.add(Sprite(kind: .light, center: l.center, size: SIMD2(repeating: size.y * 5.5),
+                             color: SIMD4(l.rgb, l.alpha), params: SIMD4(l.light * l.light * 0.2, 0, 0, 0)))
+            batch.add(Sprite(kind: .light, center: l.center, size: SIMD2(repeating: size.y * 2.4),
+                             color: SIMD4(l.rgb, l.alpha), params: SIMD4(l.light * l.light * 0.42, 0, 0, 0)))
         }
 
         // Two strands twisted around each other read as a real light cable.
         for strand in 0..<2 {
             let phase: Float = strand == 0 ? 0 : .pi
-            let shade: Float = strand == 0 ? 1 : 0.72
+            let shade: Float = strand == 0 ? 1 : 0.78
             var previous: SIMD2<Float>?
             for (j, base) in cable.enumerated() {
                 let s = Float(j) * 5
                 let p = base + normal * (sinf(s * 0.55 + phase) * thickness * 0.45)
                 if let a = previous {
                     let d = p - a
-                    batch.add(Sprite(kind: .roundedRect, center: (a + p) * 0.5,
-                                     size: SIMD2(simd_length(d) + thickness * 0.6, thickness * 0.75),
-                                     color: SIMD4(cableRGB * shade, opacity), rotation: atan2f(d.y, d.x),
+                    let center = (a + p) * 0.5
+                    let rotation = atan2f(d.y, d.x)
+                    let segment = SIMD2(simd_length(d) + thickness * 0.6, thickness * 0.8)
+                    if strand == 0 {
+                        batch.add(Sprite(kind: .roundedRect, center: center + shadowOffset * 0.6,
+                                         size: segment, color: SIMD4(0, 0, 0, opacity * 0.22),
+                                         rotation: rotation, params: SIMD4(thickness * 0.4, 0, 0, 0)))
+                    }
+                    batch.add(Sprite(kind: .tube, center: center, size: segment,
+                                     color: SIMD4(cableRGB * shade, opacity), rotation: rotation,
                                      params: SIMD4(thickness * 0.4, 0, 0, 0)))
                 }
                 previous = p
@@ -214,24 +262,26 @@ final class LightsScene: OverlayScene {
             let rotation = baseRotation + b.angle
             if settings.style != .fairy {
                 let socketLength = size.x * 0.6
-                batch.add(Sprite(kind: .roundedRect, center: point(at: b.s) + dir * (socketLength * 0.5),
-                                 size: SIMD2(size.x * 0.58, socketLength),
-                                 color: SIMD4(cableRGB * 1.15 + 0.03, l.alpha), rotation: rotation,
-                                 params: SIMD4(1.4, 0, 0, 0)))
+                batch.add(Sprite(kind: .tube, center: point(at: b.s) + dir * (socketLength * 0.5),
+                                 size: SIMD2(socketLength, size.x * 0.58),
+                                 color: SIMD4(cableRGB * 1.15 + 0.03, l.alpha), rotation: rotation + .pi / 2,
+                                 params: SIMD4(1.4, 4, 0, 0)))
             }
             let kind: Sprite.Kind = switch settings.style {
-            case .classic: .bulb
+            case .classic, .small: .bulb
+            case .edison: .edison
             case .fairy: .fairy
             case .globe: .globe
             }
+            let variant: Float = settings.style == .small ? 1 : 0
             batch.add(Sprite(kind: kind, center: l.center, size: size, color: SIMD4(l.rgb, l.alpha),
-                             rotation: rotation, params: SIMD4(l.light, 0, 0, 0)))
+                             rotation: rotation, params: SIMD4(l.light, variant, 0, 0)))
         }
 
         // Tight bloom on top makes lit glass look bright rather than painted.
         for l in lit where l.light > 0.05 {
             batch.add(Sprite(kind: .glow, center: l.center, size: SIMD2(repeating: size.y * 2.6),
-                             color: SIMD4(l.rgb, l.alpha), params: SIMD4(l.light * 0.75, 0, 0, 0)))
+                             color: SIMD4(l.rgb, l.alpha), params: SIMD4(l.light * l.light * 0.5, 0, 0, 0)))
         }
     }
 }

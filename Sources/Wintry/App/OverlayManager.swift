@@ -9,6 +9,8 @@ final class OverlayManager {
     private var menuBar: [OverlaySurface] = []
     private var dock: [OverlaySurface] = []
     private var pointer: [OverlaySurface] = []
+    private var fireworks: [OverlaySurface] = []
+    private var fireworksTeardown: DispatchWorkItem?
 
     private var applied: WintrySettings?
     private var screenSignature = ""
@@ -182,6 +184,35 @@ final class OverlayManager {
         }
     }
 
+    // MARK: Fireworks
+
+    /// Fireworks windows exist only during a show. They are removed once the
+    /// last spark has had time to fade.
+    func launchFireworks(duration: Double, intensity: Double, fullScreen: Bool) {
+        fireworksTeardown?.cancel()
+        fireworks.forEach { $0.stop() }
+        fireworks = NSScreen.screens.map { screen in
+            OverlaySurface(frame: screen.frame, screen: screen, level: Self.aboveEverything, fullScreen: fullScreen,
+                           scene: FireworksScene(frame: screen.frame, duration: duration, intensity: intensity),
+                           capacity: FireworksScene.capacity)
+        }
+        fireworks.forEach { $0.start() }
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated { self?.stopFireworks() }
+        }
+        fireworksTeardown = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration + 6, execute: work)
+    }
+
+    func stopFireworks() {
+        fireworksTeardown?.cancel()
+        fireworksTeardown = nil
+        fireworks.forEach { $0.stop() }
+        fireworks = []
+    }
+
+    var isShowingFireworks: Bool { !fireworks.isEmpty }
+
     // MARK: Dock
 
     private func updateDockTracking(_ settings: WintrySettings) {
@@ -228,7 +259,7 @@ final class OverlayManager {
     private func wakeSurfaces() {
         let cursor = NSEvent.mouseLocation
         SharedState.shared.setCursor(cursor)
-        for surface in menuBar + dock + pointer where surface.isIdle && surface.scene.wantsWake(cursorGlobal: cursor) {
+        for surface in menuBar + dock + pointer where surface.isIdle && surface.sceneWantsWake(cursorGlobal: cursor) {
             surface.wake()
         }
     }

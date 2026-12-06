@@ -82,6 +82,22 @@ final class PointerScene: OverlayScene {
         case .comet:
             motes.append(Mote(p: p, v: back * 0.2, size: rng.range(16, 26), life: 0.45, maxLife: 0.45,
                               rot: 0, spin: 0, color: SIMD3(0.55, 0.8, 1)))
+        case .fireworks:
+            // Mostly a gold fuse trail, now and then a small burst.
+            if rng.unit() < 0.08 {
+                let color = FireworkPalette.colors[Int(rng.next() % UInt64(FireworkPalette.colors.count))]
+                for k in 0..<18 {
+                    let a = Float(k) / 18 * 2 * .pi + rng.range(-0.1, 0.1)
+                    motes.append(Mote(p: p, v: SIMD2(cosf(a), sinf(a)) * rng.range(70, 110),
+                                      size: rng.range(2.4, 3.2), life: rng.range(0.7, 1.0), maxLife: 1.0,
+                                      rot: 0, spin: 0, color: color))
+                }
+            } else {
+                motes.append(Mote(p: p + SIMD2(rng.signed() * 3, rng.signed() * 3),
+                                  v: back * 0.2 + SIMD2(rng.signed() * 20, rng.range(-40, 0)),
+                                  size: rng.range(1.6, 2.4), life: rng.range(0.3, 0.55), maxLife: 0.55,
+                                  rot: 0, spin: 0, color: FireworkPalette.gold))
+            }
         }
     }
 
@@ -106,6 +122,9 @@ final class PointerScene: OverlayScene {
                 m.v *= 1 - 1.6 * dt
             case .comet:
                 m.v *= 1 - 4 * dt
+            case .fireworks:
+                m.v *= max(0, 1 - 2.2 * dt)
+                m.v.y -= 70 * dt
             }
             m.p += m.v * dt
             m.rot += m.spin * dt
@@ -133,6 +152,13 @@ final class PointerScene: OverlayScene {
             case .comet:
                 batch.add(Sprite(kind: .glow, center: m.p, size: SIMD2(repeating: m.size * (0.3 + 0.7 * t)),
                                  color: SIMD4(m.color, 1), params: SIMD4(t * 0.9, 0, 0, 0)))
+            case .fireworks:
+                let bright = min(1, t * 1.6) * (rng.unit() < 0.2 ? 0.3 : 1)
+                batch.add(Sprite(kind: .light, center: m.p, size: SIMD2(repeating: m.size * 5),
+                                 color: SIMD4(m.color, 1), params: SIMD4(bright * 0.55, 0, 0, 0)))
+                batch.add(Sprite(kind: .light, center: m.p, size: SIMD2(repeating: m.size * 1.8),
+                                 color: SIMD4(m.color * 0.35 + SIMD3(repeating: 0.65), 1),
+                                 params: SIMD4(bright * 1.3, 0, 0, 0)))
             }
         }
     }

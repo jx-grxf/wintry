@@ -28,6 +28,7 @@ rm -rf "${APP}"
 mkdir -p "${CONTENTS}/MacOS" "${CONTENTS}/Resources"
 cp "${BIN_DIR}/${APP_NAME}" "${CONTENTS}/MacOS/${APP_NAME}"
 cp Resources/AppIcon.icns "${CONTENTS}/Resources/AppIcon.icns"
+cp Resources/author.png "${CONTENTS}/Resources/author.png"
 # macOS 26 and later read the Liquid Glass icon from Assets.car; earlier
 # releases fall back to AppIcon.icns.
 if xcrun --find actool >/dev/null 2>&1; then
@@ -38,6 +39,31 @@ if xcrun --find actool >/dev/null 2>&1; then
   cp "${ICON_TMP}/Assets.car" "${CONTENTS}/Resources/Assets.car"
   rm -rf "${ICON_TMP}"
 fi
+
+# Sparkle ships as a dynamic framework; the binary looks for it next to itself
+# when run from .build, so the bundle needs the usual Frameworks rpath.
+mkdir -p "${CONTENTS}/Frameworks"
+ditto "${BIN_DIR}/Sparkle.framework" "${CONTENTS}/Frameworks/Sparkle.framework"
+install_name_tool -add_rpath "@executable_path/../Frameworks" "${CONTENTS}/MacOS/${APP_NAME}" 2>/dev/null || true
+
+# Shortcuts reads App Intents from Metadata.appintents, which Xcode generates
+# in a build phase. SwiftPM already writes the compiler's constant values, so
+# the same tool runs here.
+OBJ="$(dirname "$(find .build/out -path '*Release/Wintry-p.build/Objects-normal/arm64/Wintry-primary.swiftconstvalues' | head -1)")"
+INTENTS_TMP="$(mktemp -d)"
+echo "${OBJ}/Wintry-primary.swiftconstvalues" > "${INTENTS_TMP}/consts.list"
+xcrun appintentsmetadataprocessor \
+  --output "${INTENTS_TMP}/out" \
+  --toolchain-dir "$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain" \
+  --module-name "${APP_NAME}" \
+  --sdk-root "$(xcrun --sdk macosx --show-sdk-path)" \
+  --xcode-version "$(xcodebuild -version | sed -n 's/^Build version //p')" \
+  --platform-family macOS --deployment-target 14.0 --target-triple arm64-apple-macos14.0 \
+  --source-file-list "${OBJ}/${APP_NAME}.SwiftFileList" \
+  --swift-const-vals-list "${INTENTS_TMP}/consts.list" \
+  --binary-file "${BIN_DIR}/${APP_NAME}" >/dev/null 2>&1
+cp -R "${INTENTS_TMP}/out/Metadata.appintents" "${CONTENTS}/Resources/"
+rm -rf "${INTENTS_TMP}"
 
 # SwiftPM resource bundles (KeyboardShortcuts' localizations) are looked up in
 # Bundle.main.resourceURL first.
@@ -65,11 +91,23 @@ cat > "${CONTENTS}/Info.plist" <<PLIST
     <key>NSHighResolutionCapable</key><true/>
     <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
     <key>NSHumanReadableCopyright</key><string>MIT License</string>
+    <key>SUFeedURL</key><string>https://github.com/jx-grxf/wintry/releases/latest/download/appcast.xml</string>
+    <key>SUPublicEDKey</key><string>Vl2KzBYUM1KuNMmycu+3OFH4uSCeIRY8jgVGMQpwfv8=</string>
+    <key>SUEnableAutomaticChecks</key><true/>
 </dict>
 </plist>
 PLIST
 
 TIMESTAMP="--timestamp=none"
 [[ "${SIGN_IDENTITY}" == Developer\ ID* ]] && TIMESTAMP="--timestamp"
-codesign --force --deep --options runtime "${TIMESTAMP}" --sign "${SIGN_IDENTITY}" "${APP}"
+# Inside out, as Sparkle documents it; --deep would sign the XPC services
+# without their own entitlements.
+sign() { codesign --force --options runtime "${TIMESTAMP}" --sign "${SIGN_IDENTITY}" "$@"; }
+SPARKLE="${CONTENTS}/Frameworks/Sparkle.framework/Versions/B"
+sign "${SPARKLE}/XPCServices/Installer.xpc"
+sign --preserve-metadata=entitlements "${SPARKLE}/XPCServices/Downloader.xpc"
+sign "${SPARKLE}/Autoupdate"
+sign "${SPARKLE}/Updater.app"
+sign "${CONTENTS}/Frameworks/Sparkle.framework"
+sign "${APP}"
 echo "Built ${APP} (${VERSION}, build ${BUILD_NUMBER})"

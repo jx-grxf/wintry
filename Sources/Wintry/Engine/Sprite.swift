@@ -12,6 +12,10 @@ struct Sprite {
         case sparkle = 6
         case fairy = 7
         case globe = 8
+        case light = 9
+        case tube = 10
+        case shadow = 11
+        case edison = 12
     }
 
     var center: SIMD2<Float>
