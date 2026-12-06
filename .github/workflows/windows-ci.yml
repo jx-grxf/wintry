@@ -41,8 +41,28 @@ jobs:
         run: |
           dotnet publish Wintry -c Release -r win-x64 --self-contained true -p:RestoreLockedMode=true -o artifacts/ci
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          foreach ($file in 'Wintry.exe', 'hostfxr.dll', 'Microsoft.UI.Xaml.dll', 'Microsoft.UI.Xaml.Controls.pri', 'Assets/Wintry.ico') {
+          foreach ($file in 'Wintry.exe', 'hostfxr.dll', 'Microsoft.UI.Xaml.dll', 'Microsoft.UI.Xaml.Controls.pri', 'resources.pri', 'Assets/Wintry.ico') {
             if (!(Test-Path "artifacts/ci/$file")) { throw "Publish is missing $file" }
+          }
+      - name: Smoke test launch
+        run: |
+          $crashLog = Join-Path $env:LOCALAPPDATA "Wintry\crash.log"
+          if (Test-Path $crashLog) { Remove-Item $crashLog -Force }
+          $proc = Start-Process -FilePath (Resolve-Path "artifacts/ci/Wintry.exe") -ArgumentList "--background" -PassThru
+          Start-Sleep -Seconds 4
+          if ($proc.HasExited) {
+            $code = $proc.ExitCode
+            if (Test-Path $crashLog) {
+              Write-Host "=== crash.log ==="
+              Get-Content $crashLog
+            }
+            throw "Wintry.exe exited prematurely with code $code (0x$($code.ToString('X8')))"
+          }
+          Stop-Process -Id $proc.Id -Force
+          if (Test-Path $crashLog) {
+            Write-Host "=== crash.log ==="
+            Get-Content $crashLog
+            throw "Wintry.exe wrote crash.log during startup"
           }
       - uses: actions/upload-artifact@v4
         if: always()

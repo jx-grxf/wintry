@@ -60,7 +60,7 @@ jobs:
           $release = "artifacts/$env:RID/release"
           dotnet publish Wintry -c Release -r $env:RID --self-contained true -p:Platform=$env:BUILD_PLATFORM -p:RestoreLockedMode=true -o $publish
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          foreach ($file in 'Wintry.exe', 'hostfxr.dll', 'Microsoft.UI.Xaml.dll', 'Microsoft.UI.Xaml.Controls.pri', 'Assets/Wintry.ico') {
+          foreach ($file in 'Wintry.exe', 'hostfxr.dll', 'Microsoft.UI.Xaml.dll', 'Microsoft.UI.Xaml.Controls.pri', 'resources.pri', 'Assets/Wintry.ico') {
             if (!(Test-Path "$publish/$file")) { throw "Publish is missing $file" }
           }
           dotnet tool install vpk --version 1.2.161 --tool-path "$env:RUNNER_TEMP/velopack"
