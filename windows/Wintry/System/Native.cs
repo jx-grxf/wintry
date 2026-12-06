@@ -19,7 +19,7 @@ internal static class Native
 {
     public const uint Popup = 0x80000000, Child = 0x40000000;
     public const uint NoActivate = 0x0010, NoMove = 0x0002, NoSize = 0x0001, NoZOrder = 0x0004;
-    public const uint ToolWindow = 0x80, Transparent = 0x20, NoRedirectionBitmap = 0x00200000, ExNoActivate = 0x08000000;
+    public const uint ToolWindow = 0x80, Transparent = 0x20, NoRedirectionBitmap = 0x00200000, ExNoActivate = 0x08000000, Layered = 0x00080000;
     public static readonly nint Topmost = -1;
     public static readonly nint NotTopmost = -2;
 
@@ -74,6 +74,7 @@ internal static class Native
     [DllImport("user32")] public static extern bool DestroyWindow(nint hwnd);
     [DllImport("user32")] public static extern bool ShowWindow(nint hwnd, int command);
     [DllImport("user32")] public static extern bool SetForegroundWindow(nint hwnd);
+    [DllImport("user32", SetLastError = true)] public static extern bool SetLayeredWindowAttributes(nint hwnd, uint key, byte alpha, uint flags);
     [DllImport("user32")] public static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int width, int height, uint flags);
     [DllImport("user32")] public static extern bool GetWindowRect(nint hwnd, out PixelRect rect);
     [DllImport("user32")] public static extern uint GetDpiForWindow(nint hwnd);

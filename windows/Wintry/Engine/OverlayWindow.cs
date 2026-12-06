@@ -23,11 +23,25 @@ internal sealed class OverlayWindow : IDisposable
         var origin = new PixelRect();
         if (this.desktopParent != 0)
             Native.GetWindowRect(this.desktopParent, out origin);
-        Handle = Native.CreateWindowEx(Native.NoRedirectionBitmap | Native.Transparent | Native.ToolWindow | Native.ExNoActivate,
+        // WS_EX_TRANSPARENT alone doesn't let clicks through: hit testing only skips a window that is
+        // also layered, and HTTRANSPARENT only forwards to windows of our own thread. Without
+        // WS_EX_LAYERED a full-screen overlay swallows every click on the desktop.
+        uint exStyle = Native.NoRedirectionBitmap | Native.Transparent | Native.ToolWindow | Native.ExNoActivate;
+        if (this.desktopParent == 0)
+            exStyle |= Native.Layered;
+        Handle = Native.CreateWindowEx(exStyle,
             ClassName, "", this.desktopParent == 0 ? Native.Popup : Native.Child, frame.Left - origin.Left, frame.Top - origin.Top,
             frame.Width, frame.Height, this.desktopParent, 0, Native.GetModuleHandle(null), 0);
         if (Handle == 0)
             throw new Win32Exception();
+        // A layered window stays invisible until its attributes are set; full alpha leaves the
+        // DirectComposition content untouched.
+        if (this.desktopParent == 0 && !Native.SetLayeredWindowAttributes(Handle, 0, 255, 0x2)) // LWA_ALPHA
+        {
+            var error = new Win32Exception();
+            Native.DestroyWindow(Handle);
+            throw error;
+        }
     }
 
     public static nint FindDesktopParent()
