@@ -52,6 +52,7 @@ final class OverlayWindow: NSWindow {
 final class OverlaySurface: NSObject, CAMetalDisplayLinkDelegate, @unchecked Sendable {
     let window: OverlayWindow
     let frame: CGRect
+    let displayID: CGDirectDisplayID
     let scene: OverlayScene
 
     private let metalLayer = CAMetalLayer()
@@ -72,6 +73,7 @@ final class OverlaySurface: NSObject, CAMetalDisplayLinkDelegate, @unchecked Sen
     private var activity: SceneActivity = .animating
     private let startTime = CACurrentMediaTime()
     private let pausedLock = OSAllocatedUnfairLock(initialState: false)
+    private let suppressedLock = OSAllocatedUnfairLock(initialState: false)
     /// CoreAnimation normally calls the link on the render thread, but on recent
     /// macOS it can also deliver a deferred frame from the main thread's
     /// transaction flush. Scenes are not thread-safe, so frames take turns.
@@ -84,6 +86,7 @@ final class OverlaySurface: NSObject, CAMetalDisplayLinkDelegate, @unchecked Sen
     init(frame: CGRect, screen: NSScreen, level: NSWindow.Level, fullScreen: Bool,
          scene: OverlayScene, capacity: Int, renderScale: CGFloat? = nil) {
         self.frame = frame
+        self.displayID = FullScreenMonitor.displayID(for: screen)
         self.scene = scene
         self.window = OverlayWindow(frame: frame, level: level, fullScreen: fullScreen)
         let screenMax = Float(max(screen.maximumFramesPerSecond, 60))
@@ -114,10 +117,12 @@ final class OverlaySurface: NSObject, CAMetalDisplayLinkDelegate, @unchecked Sen
     }
 
     func start() {
-        window.orderFrontRegardless()
+        let suppressed = suppressedLock.withLock { $0 }
+        if !suppressed { window.orderFrontRegardless() }
         let link = CAMetalDisplayLink(metalLayer: metalLayer)
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: maxFPS, preferred: maxFPS)
         link.delegate = self
+        link.isPaused = suppressed
         self.link = link
         RenderThread.shared.async {
             link.add(to: RenderThread.shared.runLoop, forMode: .default)
@@ -131,8 +136,51 @@ final class OverlaySurface: NSObject, CAMetalDisplayLinkDelegate, @unchecked Sen
         window.orderOut(nil)
     }
 
+    /// Main thread. Hides and suspends rendering (releasing GPU drawables) while
+    /// a full-screen video or game occupies this display.
+    func setSuppressed(_ suppressed: Bool) {
+        let changed = suppressedLock.withLock { current in
+            if current == suppressed { return false }
+            current = suppressed
+            return true
+        }
+        guard changed else { return }
+
+        if suppressed {
+            window.orderOut(nil)
+            pausedLock.withLock { $0 = true }
+            guard let link else { return }
+            RenderThread.shared.async { [self] in
+                frameLock.withLock {
+                    link.isPaused = true
+                    if !drawablesReleased {
+                        metalLayer.drawableSize = CGSize(width: 1, height: 1)
+                        drawablesReleased = true
+                    }
+                }
+            }
+        } else {
+            window.orderFrontRegardless()
+            pausedLock.withLock { $0 = false }
+            guard let link else { return }
+            RenderThread.shared.async { [self] in
+                frameLock.withLock {
+                    lastTimestamp = 0
+                    if drawablesReleased {
+                        metalLayer.drawableSize = fullDrawableSize
+                        drawablesReleased = false
+                    }
+                    link.isPaused = false
+                }
+            }
+        }
+    }
+
+    var isSuppressed: Bool { suppressedLock.withLock { $0 } }
+
     /// Main thread. Resumes an idle surface, e.g. when the cursor comes close.
     func wake() {
+        guard !isSuppressed else { return }
         let wasPaused = pausedLock.withLock { paused in
             let was = paused
             paused = false
@@ -141,6 +189,7 @@ final class OverlaySurface: NSObject, CAMetalDisplayLinkDelegate, @unchecked Sen
         guard wasPaused, let link else { return }
         RenderThread.shared.async { [self] in
             frameLock.withLock {
+                guard !suppressedLock.withLock({ $0 }) else { return }
                 lastTimestamp = 0
                 if drawablesReleased {
                     metalLayer.drawableSize = fullDrawableSize
@@ -161,6 +210,7 @@ final class OverlaySurface: NSObject, CAMetalDisplayLinkDelegate, @unchecked Sen
     func metalDisplayLink(_ link: CAMetalDisplayLink, needsUpdate update: CAMetalDisplayLink.Update) {
         frameLock.lock()
         defer { frameLock.unlock() }
+        if suppressedLock.withLock({ $0 }) { return }
         if !reportedForeignThread, Thread.current !== RenderThread.shared {
             reportedForeignThread = true
             Self.log.notice("display link delivered a frame off the render thread")

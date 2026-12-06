@@ -17,6 +17,8 @@ final class OverlayManager {
     private var dockFrame: CGRect?
     private var dockLayoutKey: String?
     private let windowTracker = WindowTracker()
+    private let fullScreenMonitor = FullScreenMonitor()
+    private var fullScreenState: FullScreenState = .none
     private var trackingWindows = false
     private var dockTimer: Timer?
     private var mouseMonitors: [Any] = []
@@ -74,14 +76,47 @@ final class OverlayManager {
             rebuild(&pointer, enabled: settings.pointer.enabled) { makePointerSurfaces(settings) }
         }
 
-        let wantsTracking = settings.snow.enabled && settings.snow.settleOnWindows && settings.snow.placement != .desktop
+        if settings.showInFullScreenApps {
+            fullScreenMonitor.stop()
+            fullScreenState = .none
+        } else {
+            fullScreenMonitor.start { [weak self] state in
+                self?.fullScreenChanged(state)
+            }
+        }
+
+        updateWindowTracking(settings)
+        applyFullScreenSuppression()
+
+        // Settings changed: make idle surfaces draw once with the new values.
+        for surface in snow + menuBar + dock + pointer where surface.isIdle && !surface.isSuppressed { surface.wake() }
+    }
+
+    private func fullScreenChanged(_ state: FullScreenState) {
+        fullScreenState = state
+        applyFullScreenSuppression()
+        if let settings = applied {
+            updateWindowTracking(settings)
+        }
+    }
+
+    private func applyFullScreenSuppression() {
+        let showInFullScreen = applied?.showInFullScreenApps ?? false
+        for surface in snow + menuBar + dock + pointer + fireworks {
+            let suppressed = !showInFullScreen && fullScreenState.suppresses(surface.displayID)
+            surface.setSuppressed(suppressed)
+        }
+    }
+
+    private func updateWindowTracking(_ settings: WintrySettings) {
+        let wantsTracking = settings.snow.enabled
+            && settings.snow.settleOnWindows
+            && settings.snow.placement != .desktop
+            && !(fullScreenState.pauseAll && !settings.showInFullScreenApps)
         if wantsTracking != trackingWindows {
             trackingWindows = wantsTracking
             wantsTracking ? windowTracker.start() : windowTracker.stop()
         }
-
-        // Settings changed: make idle surfaces draw once with the new values.
-        for surface in snow + menuBar + dock + pointer where surface.isIdle { surface.wake() }
     }
 
     // MARK: Building
@@ -89,7 +124,13 @@ final class OverlayManager {
     private func rebuild(_ group: inout [OverlaySurface], enabled: Bool, make: () -> [OverlaySurface]) {
         group.forEach { $0.stop() }
         group = enabled ? make() : []
-        group.forEach { $0.start() }
+        let showInFullScreen = applied?.showInFullScreenApps ?? false
+        for surface in group {
+            if !showInFullScreen && fullScreenState.suppresses(surface.displayID) {
+                surface.setSuppressed(true)
+            }
+            surface.start()
+        }
     }
 
     private func rebuildSnow(_ settings: WintrySettings, previouslyEnabled: Bool) {
@@ -200,7 +241,12 @@ final class OverlayManager {
                            scene: FireworksScene(frame: screen.frame, duration: duration, intensity: intensity),
                            capacity: FireworksScene.capacity)
         }
-        fireworks.forEach { $0.start() }
+        for surface in fireworks {
+            if !fullScreen && fullScreenState.suppresses(surface.displayID) {
+                surface.setSuppressed(true)
+            }
+            surface.start()
+        }
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated { self?.stopFireworks() }
         }
@@ -263,7 +309,7 @@ final class OverlayManager {
     private func wakeSurfaces() {
         let cursor = NSEvent.mouseLocation
         SharedState.shared.setCursor(cursor)
-        for surface in menuBar + dock + pointer where surface.isIdle && surface.sceneWantsWake(cursorGlobal: cursor) {
+        for surface in menuBar + dock + pointer where surface.isIdle && !surface.isSuppressed && surface.sceneWantsWake(cursorGlobal: cursor) {
             surface.wake()
         }
     }
