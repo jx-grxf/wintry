@@ -3,7 +3,7 @@ import KeyboardShortcuts
 import SwiftUI
 
 enum Pane: String, CaseIterable, Identifiable {
-    case general, snow, menuBar, dock, pointer, newYear, shortcuts, about
+    case general, snow, menuBar, dock, pointer, newYear, energy, shortcuts, about
     var id: String { rawValue }
 
     var title: String {
@@ -14,6 +14,7 @@ enum Pane: String, CaseIterable, Identifiable {
         case .dock: "Dock"
         case .pointer: "Pointer"
         case .newYear: "New Year"
+        case .energy: "Energy"
         case .shortcuts: "Shortcuts"
         case .about: "About"
         }
@@ -27,6 +28,7 @@ enum Pane: String, CaseIterable, Identifiable {
         case .dock: "dock.rectangle"
         case .pointer: "cursorarrow.motionlines"
         case .newYear: "fireworks"
+        case .energy: "bolt.fill"
         case .shortcuts: "keyboard"
         case .about: "info.circle"
         }
@@ -41,6 +43,7 @@ enum Pane: String, CaseIterable, Identifiable {
         case .dock: .green
         case .pointer: .purple
         case .newYear: .pink
+        case .energy: .teal
         }
     }
 }
@@ -98,6 +101,7 @@ struct SettingsView: View {
         case .dock: DockPane(lights: $model.settings.dockLights)
         case .pointer: PointerPane(pointer: $model.settings.pointer)
         case .newYear: NewYearPane(model: model)
+        case .energy: EnergyPane(model: model)
         case .shortcuts: ShortcutsPane()
         case .about: AboutPane()
         }
@@ -197,6 +201,31 @@ private struct SliderRow: View {
     }
 }
 
+/// The few controls most people change stay in view; the rest folds away.
+private struct MoreOptionsToggle: View {
+    @Binding var expanded: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Section {
+            Button {
+                withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) { expanded.toggle() }
+            } label: {
+                HStack {
+                    Text(expanded ? "Fewer Options" : "More Options")
+                    Spacer()
+                    Image(systemName: "chevron.down")
+                        .rotationEffect(.degrees(expanded ? 180 : 0))
+                        .foregroundStyle(.secondary)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+        }
+    }
+}
+
 private struct Explained: View {
     let title: String
     let detail: String
@@ -218,7 +247,7 @@ private struct GeneralPane: View {
     var body: some View {
         Form {
             Section {
-                PaneHeader(pane: .general, subtitle: "Startup, full-screen apps, power and permissions.")
+                PaneHeader(pane: .general, subtitle: "Startup, full-screen apps, updates and permissions.")
             }
             Section("Startup") {
                 Toggle(isOn: $model.launchAtLogin) {
@@ -235,13 +264,6 @@ private struct GeneralPane: View {
                     Explained(title: "Show in full-screen apps", detail: "Off keeps videos, games and presentations clear.")
                 }
                 .toggleStyle(.switch)
-            }
-            Section("Power") {
-                Picker(selection: $model.settings.powerSaving) {
-                    ForEach(PowerMode.allCases) { Text($0.title).tag($0) }
-                } label: {
-                    Explained(title: "Save power", detail: "Halves the snow and caps the frame rate at 60 Hz.")
-                }
             }
             if Updater.shared.isAvailable {
                 Section("Updates") {
@@ -322,6 +344,7 @@ enum SnowPreset: String, CaseIterable, Identifiable {
 
 private struct SnowPane: View {
     @Binding var snow: SnowSettings
+    @AppStorage("settings.more.snow") private var more = false
 
     private var preset: Binding<SnowPreset?> {
         Binding {
@@ -352,91 +375,44 @@ private struct SnowPane: View {
                 }
                 .pickerStyle(.segmented)
                 SliderRow(title: "Amount", value: $snow.amount, low: "snowflake", high: "cloud.snow.fill")
-                SliderRow(title: "Flake size", value: $snow.flakeSize, low: "circle.fill", high: "circle.fill")
-                SliderRow(title: "Fall speed", value: $snow.fallSpeed, low: "tortoise", high: "hare")
                 SliderRow(title: "Wind", value: $snow.wind, range: -1...1, low: "arrow.left", high: "arrow.right")
-            }
-            .disabled(!snow.enabled)
-            Section("Settling") {
                 Toggle(isOn: $snow.settleOnWindows) {
                     Explained(title: "Settle on windows", detail: "Snow piles up on top of windows and slides off when you move them.")
                 }
+                .toggleStyle(.switch)
                 .disabled(snow.placement == .desktop)
-                Toggle(isOn: $snow.capMenuBar) {
-                    Explained(title: "Snow on the menu bar", detail: "A ragged layer of snow with icicles along the top of each screen.")
-                }
-                Toggle(isOn: $snow.settleAtBottom) {
-                    Explained(title: "Settle at the bottom of the screen", detail: "Sweep it away with the pointer.")
-                }
-            }
-            .toggleStyle(.switch)
-            .disabled(!snow.enabled)
-            Section {
-                SliderRow(title: "Pointer pushes snow", value: $snow.repelStrength, low: "hand.raised", high: "wind")
-                Picker("Placement", selection: $snow.placement) {
-                    ForEach(OverlayPlacement.allCases) { Text($0.title).tag($0) }
-                }
-            } footer: {
-                Label("Shake the pointer left and right to whip up a flurry.", systemImage: "sparkles")
-                    .font(.caption).foregroundStyle(.secondary)
             }
             .disabled(!snow.enabled)
-        }
-    }
-}
-
-/// Approximates the overlay in a small window so slider changes are visible at once.
-private struct SnowPreview: View {
-    let settings: SnowSettings
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: reduceMotion || !settings.enabled)) { context in
-            Canvas { ctx, size in
-                draw(in: &ctx, size: size, time: context.date.timeIntervalSinceReferenceDate)
+            MoreOptionsToggle(expanded: $more)
+            if more {
+                Section("Look") {
+                    SliderRow(title: "Flake size", value: $snow.flakeSize, low: "circle.fill", high: "circle.fill")
+                    SliderRow(title: "Fall speed", value: $snow.fallSpeed, low: "tortoise", high: "hare")
+                    Toggle(isOn: $snow.capMenuBar) {
+                        Explained(title: "Snow on the menu bar", detail: "A ragged layer of snow with icicles along the top of each screen.")
+                    }
+                    .toggleStyle(.switch)
+                }
+                .disabled(!snow.enabled)
+                Section {
+                    Toggle(isOn: $snow.settleAtBottom) {
+                        Explained(title: "Settle at the bottom of the screen", detail: "Sweep it away with the pointer.")
+                    }
+                    .toggleStyle(.switch)
+                    SliderRow(title: "Pointer pushes snow", value: $snow.repelStrength, low: "hand.raised", high: "wind")
+                    Picker("Placement", selection: $snow.placement) {
+                        ForEach(OverlayPlacement.allCases) { Text($0.title).tag($0) }
+                    }
+                } header: {
+                    Text("Behaviour")
+                } footer: {
+                    Label("Shake the pointer left and right to whip up a flurry.", systemImage: "sparkles")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                .disabled(!snow.enabled)
             }
         }
-        .frame(height: 120)
-        .background(
-            LinearGradient(colors: [Color(red: 0.04, green: 0.07, blue: 0.16), Color(red: 0.12, green: 0.2, blue: 0.4)],
-                           startPoint: .top, endPoint: .bottom),
-            in: .rect(cornerRadius: 11, style: .continuous))
-        .clipShape(.rect(cornerRadius: 11, style: .continuous))
-        .opacity(settings.enabled ? 1 : 0.5)
-        .accessibilityLabel("Preview of the snowfall")
     }
-
-    private func draw(in ctx: inout GraphicsContext, size: CGSize, time: TimeInterval) {
-        let t = time.truncatingRemainder(dividingBy: 100_000)
-        let count = Int(8 + pow(settings.amount, 1.7) * 150)
-        let fall = 18 + settings.fallSpeed * 120
-        let wind = settings.wind * 90
-        let base = 3.2 + settings.flakeSize * 8
-        for i in 0..<count {
-            let seed = Double(i)
-            let depth = pow(frac(seed * 0.618), 0.6)
-            let speed = fall * (0.45 + 0.75 * depth)
-            let span = size.height + 20
-            let y = frac(seed * 0.377 + t * speed / span) * span - 10
-            let sway = sin(t * (0.6 + frac(seed * 0.29)) + seed) * 8
-            let x = frac(seed * 0.7548 + t * wind * (0.3 + 0.7 * depth) / size.width) * (size.width + 20) - 10 + sway
-            let d = base * (0.5 + 0.5 * depth) * (0.75 + 0.5 * frac(seed * 0.91)) * 0.8
-            let rect = CGRect(x: x - d / 2, y: y - d / 2, width: d, height: d)
-            ctx.fill(Path(ellipseIn: rect), with: .color(.white.opacity(0.5 + 0.5 * depth)))
-        }
-        if settings.settleAtBottom {
-            var drift = Path()
-            drift.move(to: CGPoint(x: 0, y: size.height))
-            stride(from: 0.0, through: size.width, by: 6).forEach { x in
-                let h = 5 + sin(x * 0.03) * 2 + sin(x * 0.11 + 1) * 1.2
-                drift.addLine(to: CGPoint(x: x, y: size.height - h))
-            }
-            drift.addLine(to: CGPoint(x: size.width, y: size.height))
-            ctx.fill(drift, with: .color(Color(red: 0.92, green: 0.95, blue: 1)))
-        }
-    }
-
-    private func frac(_ v: Double) -> Double { v - v.rounded(.down) }
 }
 
 // MARK: - Lights
@@ -445,6 +421,7 @@ private struct LightsPane: View {
     @Binding var lights: LightSettings
     let pane: Pane
     let subtitle: String
+    @AppStorage("settings.more.lights") private var more = false
 
     var body: some View {
         Form {
@@ -457,35 +434,39 @@ private struct LightsPane: View {
                 Picker("Style", selection: $lights.style) {
                     ForEach(LightStyle.allCases) { Text($0.title).tag($0) }
                 }
-                .pickerStyle(.segmented)
                 LabeledContent("Colours") {
                     PaletteRow(selection: $lights.palette)
                 }
                 Picker("Pattern", selection: $lights.pattern) {
                     ForEach(LightPattern.allCases) { Text($0.title).tag($0) }
                 }
-                SliderRow(title: "Pattern speed", value: $lights.patternSpeed, low: "tortoise", high: "hare")
-                    .disabled(lights.pattern == .steady)
-                SliderRow(title: "Bulb size", value: $lights.bulbSize, low: "lightbulb", high: "lightbulb.fill")
-                SliderRow(title: "Spacing", value: $lights.spacing, low: "arrow.right.and.line.vertical.and.arrow.left",
-                          high: "arrow.left.and.line.vertical.and.arrow.right")
-            }
-            Section("Cable") {
-                Picker("Colour", selection: $lights.cableColor) {
-                    ForEach(CableColor.allCases) { Text($0.title).tag($0) }
-                }
-                SliderRow(title: "Thickness", value: $lights.cableThickness, low: "line.diagonal", high: "line.diagonal")
-                SliderRow(title: "Swag width", value: $lights.swagWidth)
-                SliderRow(title: "Swag depth", value: $lights.swagDepth)
-            }
-            Section("Behaviour") {
-                Picker("When the pointer comes close", selection: $lights.mouseReaction) {
-                    ForEach(MouseReaction.allCases) { Text($0.title).tag($0) }
-                }
-                Picker("Placement", selection: $lights.placement) {
-                    ForEach([OverlayPlacement.aboveEverything, .aboveWindows]) { Text($0.title).tag($0) }
-                }
                 SliderRow(title: "Opacity", value: $lights.opacity, low: "circle.dotted", high: "circle.fill")
+            }
+            MoreOptionsToggle(expanded: $more)
+            if more {
+                Section("Details") {
+                    SliderRow(title: "Pattern speed", value: $lights.patternSpeed, low: "tortoise", high: "hare")
+                        .disabled(lights.pattern == .steady)
+                    SliderRow(title: "Bulb size", value: $lights.bulbSize, low: "lightbulb", high: "lightbulb.fill")
+                    SliderRow(title: "Spacing", value: $lights.spacing, low: "arrow.right.and.line.vertical.and.arrow.left",
+                              high: "arrow.left.and.line.vertical.and.arrow.right")
+                }
+                Section("Cable") {
+                    Picker("Colour", selection: $lights.cableColor) {
+                        ForEach(CableColor.allCases) { Text($0.title).tag($0) }
+                    }
+                    SliderRow(title: "Thickness", value: $lights.cableThickness, low: "line.diagonal", high: "line.diagonal")
+                    SliderRow(title: "Swag width", value: $lights.swagWidth)
+                    SliderRow(title: "Swag depth", value: $lights.swagDepth)
+                }
+                Section("Behaviour") {
+                    Picker("When the pointer comes close", selection: $lights.mouseReaction) {
+                        ForEach(MouseReaction.allCases) { Text($0.title).tag($0) }
+                    }
+                    Picker("Placement", selection: $lights.placement) {
+                        ForEach([OverlayPlacement.aboveEverything, .aboveWindows]) { Text($0.title).tag($0) }
+                    }
+                }
             }
         }
     }
@@ -549,6 +530,8 @@ private struct PointerPane: View {
             Section {
                 PaneHeader(pane: .pointer, subtitle: "A trail that follows the pointer while it moves.",
                            isOn: $pointer.enabled)
+                PointerPreview(settings: pointer)
+                    .listRowInsets(EdgeInsets(top: 6, leading: 10, bottom: 10, trailing: 10))
             }
             Section {
                 Picker("Effect", selection: $pointer.effect) {
@@ -576,6 +559,55 @@ private extension PointerEffect {
         case .comet: "moon.stars"
         case .fireworks: "fireworks"
         }
+    }
+}
+
+// MARK: - Energy
+
+private struct EnergyPane: View {
+    @Bindable var model: AppModel
+    @State private var saving = SharedState.shared.read().power.saving
+    private let monitor = ResourceMonitor.shared
+    private let poll = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        Form {
+            Section {
+                PaneHeader(pane: .energy, subtitle: "What Wintry uses right now, and how to make it use less.")
+            }
+            Section {
+                LabeledContent("Frame rate", value: monitor.usage.map { "\($0.frameRate) Hz" } ?? "…")
+                LabeledContent("CPU", value: monitor.usage?.cpuText ?? "…")
+                LabeledContent("Memory", value: monitor.usage?.memoryText ?? "…")
+                LabeledContent("Power saving") {
+                    Label(saving ? "On" : "Off", systemImage: saving ? "leaf.fill" : "leaf")
+                        .foregroundStyle(saving ? Color.green : Color.secondary)
+                }
+            } header: {
+                Text("Right now")
+            } footer: {
+                Text("Measured for Wintry alone. Memory includes a fixed share the graphics driver keeps for every app that draws with Metal.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .monospacedDigit()
+            Section {
+                Picker(selection: $model.settings.frameRate) {
+                    ForEach(FrameRateLimit.allCases) { Text($0.title).tag($0) }
+                } label: {
+                    Explained(title: "Frame rate",
+                              detail: "Falling snow looks smooth at 60 Hz and needs about half the CPU of 120 Hz.")
+                }
+                Picker(selection: $model.settings.powerSaving) {
+                    ForEach(PowerMode.allCases) { Text($0.title).tag($0) }
+                } label: {
+                    Explained(title: "Save power", detail: "Halves the snow and caps the frame rate at 30 Hz.")
+                }
+            }
+        }
+        .onAppear { monitor.begin() }
+        .onDisappear { monitor.end() }
+        .onReceive(poll) { _ in saving = SharedState.shared.read().power.saving }
+        .onChange(of: model.settings.powerSaving) { saving = SharedState.shared.read().power.saving }
     }
 }
 

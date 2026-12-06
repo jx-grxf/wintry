@@ -79,12 +79,13 @@ enum PointerEffect: String, Codable, CaseIterable, Identifiable {
 }
 
 enum PowerMode: String, Codable, CaseIterable, Identifiable {
-    case never, onBattery, onLowBattery
+    case never, onLowBattery, onBattery, always
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .never: "Never"
+        case .always: "Always"
         case .onBattery: "On battery"
         case .onLowBattery: "On low battery or Low Power Mode"
         }

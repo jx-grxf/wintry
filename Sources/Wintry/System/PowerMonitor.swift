@@ -36,6 +36,8 @@ final class PowerMonitor {
         switch mode {
         case .never:
             saving = false
+        case .always:
+            saving = true
         case .onBattery:
             saving = Self.battery().onBattery || ProcessInfo.processInfo.isLowPowerModeEnabled
         case .onLowBattery:

@@ -34,9 +34,10 @@ Snow, string lights and fireworks for the Mac desktop. Free, open source, drawn 
 
 **String lights**
 - Along the menu bar on every screen and along the Dock, following it when it grows or shrinks.
-- C9 bulbs, fairy lights or glass globes in six colour sets: steady, twinkle, wave, chase or alternate.
+- C9 or C7 bulbs, Edison bulbs with a glowing filament, fairy lights or glass globes in six colour sets: steady, twinkle, wave, chase or alternate.
+- Lit bulbs throw coloured light onto the menu bar and the windows below. Now and then one flickers like a loose contact.
 - Bulbs swing away or fade when the pointer comes close.
-- Cable colour, thickness, swag width and depth, with a live preview in Settings.
+- Cable colour, thickness, swag width and depth.
 
 **New Year**
 - Fireworks over every screen at midnight on New Year's Eve: peonies, rings, willows, palms and crackling glitter, with a finale.
@@ -46,6 +47,10 @@ Snow, string lights and fireworks for the Mac desktop. Free, open source, drawn 
 **Pointer**
 - Snowfall, sparkles, confetti, a comet or fireworks that follow the pointer. They only run while it moves.
 
+**Menu bar panel and Settings**
+- Click a tile's symbol to switch snow, lights or the pointer; click the tile for its quick controls.
+- Every preview in Settings runs the overlay's own renderer, so it looks exactly like the real thing.
+
 **Shortcuts**
 - Actions for the Shortcuts app: Set Snow, Set Lights, Start Snowstorm, Launch Fireworks and Pause Wintry. A snowstorm runs for as long as you ask and then returns to your own settings.
 - Global keyboard shortcuts for snow, lights, pause and fireworks, all changeable in Settings.
@@ -53,7 +58,8 @@ Snow, string lights and fireworks for the Mac desktop. Free, open source, drawn 
 **Light on the machine**
 - One Metal draw call per overlay. Simulation and drawing run on their own thread, never on the main thread.
 - Overlays run at 60 Hz by default; Settings offers the display maximum (120 or 144 Hz) or 30 Hz. The rate drops when nothing moves, and steady lights draw once and stop.
-- Power saving halves the snow and caps at 30 Hz on battery or in Low Power Mode.
+- Power saving halves the snow and caps at 30 Hz: always, on battery, or on low battery and in Low Power Mode.
+- Settings → Energy shows the frame rate and the CPU and memory Wintry uses, measured live.
 - Snow renders at half the Retina resolution. Overlays with nothing to draw give their buffers back.
 - Everything pauses while the displays sleep.
 

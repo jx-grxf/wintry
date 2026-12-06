@@ -315,7 +315,7 @@ private struct QuickControls: View {
         .labelsHidden()
         .pickerStyle(.menu)
         PaletteRow(selection: lights.palette)
-        QuickSlider(title: "Brightness", value: lights.opacity, range: 0.2...1, low: "sun.min", high: "sun.max")
+        QuickSlider(title: "Opacity", value: lights.opacity, range: 0.2...1, low: "circle.dotted", high: "circle.fill")
     }
 
     @ViewBuilder private var pointer: some View {
