@@ -4,7 +4,7 @@ import SwiftUI
 @MainActor
 enum WelcomePresenter {
     private static let completedKey = "welcome.completed"
-    private static var window: NSWindow?
+    private static var window: KeyPanel?
     private static var closeObserver: NSObjectProtocol?
 
     static func showIfFirstLaunch() {
@@ -14,23 +14,18 @@ enum WelcomePresenter {
 
     static func show() {
         if let window {
-            window.makeKeyAndOrderFront(nil)
-            NSApp.activate()
+            window.present()
             return
         }
-        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 500, height: 560),
-                              styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+        let window = KeyPanel(size: CGSize(width: 500, height: 560), styleMask: [.fullSizeContentView])
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.isMovableByWindowBackground = true
-        window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: WelcomeView(model: AppModel.shared) { finish() })
         window.center()
         self.window = window
 
-        NSApp.setActivationPolicy(.regular)
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate()
+        window.present()
         closeObserver = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification,
                                                                object: window, queue: .main) { _ in
             MainActor.assumeIsolated { cleanUp() }
@@ -46,9 +41,6 @@ enum WelcomePresenter {
         if let closeObserver { NotificationCenter.default.removeObserver(closeObserver) }
         closeObserver = nil
         window = nil
-        if !NSApp.windows.contains(where: { $0.isVisible && $0.styleMask.contains(.titled) }) {
-            NSApp.setActivationPolicy(.accessory)
-        }
     }
 }
 

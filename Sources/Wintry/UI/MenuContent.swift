@@ -25,7 +25,6 @@ enum MenuFeature: String, CaseIterable, Identifiable {
 
 struct MenuContent: View {
     @Bindable var model: AppModel
-    @Environment(\.openSettings) private var openSettings
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("menu.selected") private var selected = MenuFeature.snow
@@ -110,9 +109,8 @@ struct MenuContent: View {
 
             Button {
                 dismiss()
-                SettingsPresenter.willOpen()
-                openSettings()
-                SettingsPresenter.bringToFront()
+                // The closing panel hands focus back; open Settings after it is gone.
+                DispatchQueue.main.async { SettingsPresenter.show() }
             } label: {
                 Image(systemName: "gearshape")
             }

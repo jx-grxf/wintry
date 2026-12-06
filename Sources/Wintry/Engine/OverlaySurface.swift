@@ -166,6 +166,11 @@ final class OverlaySurface: NSObject, CAMetalDisplayLinkDelegate, @unchecked Sen
             Self.log.notice("display link delivered a frame off the render thread")
         }
         let now = update.targetPresentationTimestamp
+        if lastTimestamp > 0, now - lastTimestamp > 0.05, activity == .animating {
+            let gap = Int((now - lastTimestamp) * 1000)
+            let thread = Thread.isMainThread ? "main" : "render"
+            Self.log.debug("frame gap \(gap) ms on \(thread, privacy: .public) thread")
+        }
         let dt = lastTimestamp == 0 ? 1 / maxFPS : Float(min(max(now - lastTimestamp, 0.001), 0.05))
         lastTimestamp = now
 

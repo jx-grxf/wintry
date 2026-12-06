@@ -1,43 +1,44 @@
 import AppKit
+import SwiftUI
 
-/// A menu bar app (LSUIElement) is never the active app, so the Settings
-/// window would open behind whatever is in front. While it is open Wintry
-/// becomes a regular app (Dock icon, Cmd-Tab) and returns to accessory mode
-/// when the window closes.
+/// Settings live in a `KeyPanel`, so opening them never makes Wintry a
+/// regular app. The panel is rebuilt on every open and dropped on close, which
+/// also stops the live previews while Settings is closed.
 @MainActor
 enum SettingsPresenter {
+    private static var panel: KeyPanel?
     private static var closeObserver: NSObjectProtocol?
 
-    static func willOpen() {
-        NSApp.setActivationPolicy(.regular)
-        NSApp.activate()
-    }
-
-    static func bringToFront() {
-        // SwiftUI creates the window on the next run loop turn.
-        DispatchQueue.main.async {
-            guard let window = settingsWindow else { return }
-            window.makeKeyAndOrderFront(nil)
-            window.orderFrontRegardless()
-            NSApp.activate()
-            observeClose(of: window)
+    static func show() {
+        if let panel {
+            panel.present()
+            return
         }
-    }
+        let hosting = NSHostingController(rootView: SettingsView(model: AppModel.shared))
+        hosting.sceneBridgingOptions = [.toolbars]
+        let panel = KeyPanel(size: CGSize(width: 780, height: 620), styleMask: [.miniaturizable, .fullSizeContentView])
+        panel.contentViewController = hosting
+        panel.title = "Wintry Settings"
+        panel.titleVisibility = .hidden
+        panel.toolbarStyle = .unified
+        if !panel.setFrameUsingName(frameName) { panel.center() }
+        panel.setFrameAutosaveName(frameName)
+        self.panel = panel
 
-    private static var settingsWindow: NSWindow? {
-        NSApp.windows.first { $0.identifier?.rawValue == "com_apple_SwiftUI_Settings_window" }
-            ?? NSApp.windows.first { $0.isVisible && !($0 is OverlayWindow) && $0.styleMask.contains(.titled) }
-    }
-
-    private static func observeClose(of window: NSWindow) {
-        guard closeObserver == nil else { return }
         closeObserver = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification,
-                                                               object: window, queue: .main) { _ in
-            MainActor.assumeIsolated {
-                if let observer = closeObserver { NotificationCenter.default.removeObserver(observer) }
-                closeObserver = nil
-                NSApp.setActivationPolicy(.accessory)
-            }
+                                                               object: panel, queue: .main) { _ in
+            // The panel is still closing; let it finish before dropping its views.
+            DispatchQueue.main.async { MainActor.assumeIsolated { tearDown() } }
         }
+        panel.present()
+    }
+
+    private static let frameName = "WintrySettings"
+
+    private static func tearDown() {
+        if let closeObserver { NotificationCenter.default.removeObserver(closeObserver) }
+        closeObserver = nil
+        panel?.contentViewController = nil
+        panel = nil
     }
 }

@@ -14,11 +14,6 @@ struct WintryApp: App {
                 .accessibilityLabel("Wintry")
         }
         .menuBarExtraStyle(.window)
-
-        Settings {
-            SettingsView(model: model)
-        }
-        .windowResizability(.contentSize)
     }
 }
 
