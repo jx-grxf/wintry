@@ -59,9 +59,9 @@ jobs:
         run: |
           $publish = (New-Item -ItemType Directory -Force "artifacts/$env:RID/publish").FullName
           $release = (New-Item -ItemType Directory -Force "artifacts/$env:RID/release").FullName
-          dotnet restore Wintry/Wintry.csproj -r $env:RID --locked-mode
+          dotnet restore Wintry.sln --locked-mode
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          msbuild Wintry/Wintry.csproj /t:Publish /p:Configuration=Release /p:Platform=$env:BUILD_PLATFORM /p:RuntimeIdentifier=$env:RID /p:SelfContained=true "-p:PublishDir=$publish/"
+          msbuild Wintry/Wintry.csproj /t:Build,Publish /p:Configuration=Release /p:Platform=$env:BUILD_PLATFORM /p:RuntimeIdentifier=$env:RID /p:SelfContained=true "-p:PublishDir=$publish/"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           foreach ($file in 'Wintry.exe', 'hostfxr.dll', 'Microsoft.UI.Xaml.dll', 'Microsoft.UI.Xaml.Controls.pri', 'Wintry.pri', 'Assets/Wintry.ico') {
             if (!(Test-Path "$publish/$file")) { throw "Publish is missing $file" }
