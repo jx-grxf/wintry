@@ -45,6 +45,16 @@ final class OverlayWindow: NSWindow {
         collectionBehavior = behavior
     }
 
+    /// A window ordered in while a Space switch is still animating can end up
+    /// on that one Space instead of all of them. Setting the behaviour again
+    /// puts it back on every Space.
+    func rejoinAllSpaces() {
+        let behavior = collectionBehavior
+        collectionBehavior = []
+        collectionBehavior = behavior
+        orderFrontRegardless()
+    }
+
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 }
@@ -118,7 +128,8 @@ final class OverlaySurface: NSObject, CAMetalDisplayLinkDelegate, @unchecked Sen
 
     func start() {
         let suppressed = suppressedLock.withLock { $0 }
-        if !suppressed { window.orderFrontRegardless() }
+        window.alphaValue = suppressed ? 0 : 1
+        window.orderFrontRegardless()
         let link = CAMetalDisplayLink(metalLayer: metalLayer)
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: maxFPS, preferred: maxFPS)
         link.delegate = self
@@ -137,7 +148,9 @@ final class OverlaySurface: NSObject, CAMetalDisplayLinkDelegate, @unchecked Sen
     }
 
     /// Main thread. Hides and suspends rendering (releasing GPU drawables) while
-    /// a full-screen video or game occupies this display.
+    /// a full-screen video or game occupies this display. The window stays
+    /// ordered in at zero alpha: ordering it out and back in around a Space
+    /// switch pins it to a single Space.
     func setSuppressed(_ suppressed: Bool) {
         let changed = suppressedLock.withLock { current in
             if current == suppressed { return false }
@@ -147,7 +160,7 @@ final class OverlaySurface: NSObject, CAMetalDisplayLinkDelegate, @unchecked Sen
         guard changed else { return }
 
         if suppressed {
-            window.orderOut(nil)
+            window.alphaValue = 0
             pausedLock.withLock { $0 = true }
             guard let link else { return }
             RenderThread.shared.async { [self] in
@@ -160,7 +173,7 @@ final class OverlaySurface: NSObject, CAMetalDisplayLinkDelegate, @unchecked Sen
                 }
             }
         } else {
-            window.orderFrontRegardless()
+            window.alphaValue = 1
             pausedLock.withLock { $0 = false }
             guard let link else { return }
             RenderThread.shared.async { [self] in

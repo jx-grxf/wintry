@@ -45,6 +45,11 @@ final class FullScreenMonitor {
     private var state: FullScreenState = .none
     private var gamePIDCache: [Int32: Bool] = [:]
     private let ownPID = getpid()
+    /// While a Space switch animates, the window list briefly shows windows of
+    /// both Spaces, among them screen-sized ones that are not full screen.
+    private var settleUntil: TimeInterval = 0
+    private var settleRefresh: DispatchWorkItem?
+    private static let spaceSwitchSettle: TimeInterval = 0.8
 
     private nonisolated static let ignoredOwners: Set<String> = [
         "Window Server",
@@ -71,7 +76,7 @@ final class FullScreenMonitor {
         })
         observers.append(center.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification,
                                             object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refresh() }
+            MainActor.assumeIsolated { self?.spaceDidChange() }
         })
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
@@ -83,6 +88,9 @@ final class FullScreenMonitor {
     func stop() {
         timer?.invalidate()
         timer = nil
+        settleRefresh?.cancel()
+        settleRefresh = nil
+        settleUntil = 0
         let center = NSWorkspace.shared.notificationCenter
         observers.forEach(center.removeObserver)
         observers = []
@@ -94,7 +102,18 @@ final class FullScreenMonitor {
         onChange = nil
     }
 
+    private func spaceDidChange() {
+        settleUntil = ProcessInfo.processInfo.systemUptime + Self.spaceSwitchSettle
+        settleRefresh?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated { self?.refresh() }
+        }
+        settleRefresh = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.spaceSwitchSettle + 0.05, execute: work)
+    }
+
     func refresh() {
+        guard ProcessInfo.processInfo.systemUptime >= settleUntil else { return }
         let next = probe()
         guard next != state else { return }
         state = next

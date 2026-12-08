@@ -29,6 +29,10 @@ final class OverlayManager {
                                                object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.screensChanged() }
         }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification,
+                                                          object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.rejoinStraySurfaces() }
+        }
         let tracker = windowTracker
         let wake: (NSEvent) -> Void = { [weak self] event in
             // A drag may be moving a window: watch the window list closely.
@@ -303,6 +307,12 @@ final class OverlayManager {
         if let settings = applied {
             screenSignature = ""
             apply(settings)
+        }
+    }
+
+    private func rejoinStraySurfaces() {
+        for surface in snow + menuBar + dock + pointer + fireworks where !surface.window.isOnActiveSpace {
+            surface.window.rejoinAllSpaces()
         }
     }
 
