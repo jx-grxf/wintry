@@ -118,7 +118,7 @@ If Edge blocks the download as not commonly downloaded, open the download's **â€
 ## Requirements
 
 - **macOS:** 14 Sonoma or later. On macOS 26 the panel, the welcome and the app icon use Liquid Glass. Building needs Xcode 26 or later.
-- **Windows:** Windows 11 on x64 or ARM64. The .NET runtime and Windows App SDK ship with the installer. Building needs the .NET 8 SDK on Windows.
+- **Windows:** Windows 11 on x64 or ARM64. The .NET runtime and Windows App SDK ship with the installer. Building needs the .NET 8 SDK and Visual Studio's MSBuild on Windows.
 
 ## Keyboard shortcuts
 

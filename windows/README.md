@@ -58,21 +58,23 @@ To quit Wintry with the keyboard alone, press **Ctrl+Esc**, type
 
 ## Build and test
 
-Use Windows 11, the .NET 8 SDK and a Windows SDK with the desktop development
-tools. GitHub Actions uses `windows-latest`.
+Use Windows 11, the .NET 8 SDK and Visual Studio (or its Build Tools) with the
+Windows SDK. GitHub Actions uses `windows-latest`. The app needs Visual Studio's
+`msbuild`: `dotnet build` and `dotnet publish` lack the task that generates
+`Wintry.pri`.
 
-From the repository root in PowerShell:
+From the repository root in a Developer PowerShell:
 
 ```powershell
 Set-Location windows
 dotnet restore Wintry.sln --locked-mode
-dotnet build Wintry.sln -c Release --no-restore
+msbuild Wintry.sln /p:Configuration=Release /m
 dotnet test Wintry.Tests -c Release --no-build --no-restore
-dotnet publish Wintry -c Release -r win-x64 --self-contained true -p:RestoreLockedMode=true -o artifacts/win-x64
+msbuild Wintry/Wintry.csproj /t:Build,Publish /p:Configuration=Release /p:Platform=x64 /p:RuntimeIdentifier=win-x64 /p:SelfContained=true "/p:PublishDir=$PWD/artifacts/win-x64/"
 artifacts/win-x64/Wintry.exe
 ```
 
-For ARM64, use `-r win-arm64 -p:Platform=ARM64`. The portable tests also run on
+For ARM64, use `/p:Platform=ARM64 /p:RuntimeIdentifier=win-arm64`. The portable tests also run on
 macOS and Linux. The shader compiler test runs on Windows.
 
 Set `$env:WINTRY_NEW_YEAR_IN = "10"` before launch to bring midnight forward

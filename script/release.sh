@@ -51,6 +51,6 @@ XML
 
 echo
 echo "Ready: ${DMG} (notarized) and dist/appcast.xml"
-echo "Publish with:"
-echo "  git tag v${VERSION} && git push origin main v${VERSION}"
-echo "  gh release create v${VERSION} ${DMG} dist/appcast.xml --repo ${REPO} --title \"Wintry ${VERSION}\" --notes-file <notes>"
+echo "Publish with (creates the tag, which starts the Windows builds):"
+echo "  git push origin main"
+echo "  gh release create v${VERSION} ${DMG} dist/appcast.xml --repo ${REPO} --target main --title \"Wintry ${VERSION}\" --notes-file <notes>"
